@@ -71,4 +71,18 @@ Bud Stack
 Jar Burp
 Cure Check
 Keep the Cut
-Archive That`;
+Archive That
+Clockwork Orange
+Blue Bonnet F2
+Bluewrecker
+Punchy Blewster F1
+Cookieberry Crunch V4
+Bubbleberry V2
+Bluperskunk
+Blue Sour
+Broken N8tive
+Cherry Berry
+Blisterine
+Creamy Punch`;
+
+// Riot release names checked against Riot Seeds’ cultivar pages and the show’s Riot Seeds merch archive.
