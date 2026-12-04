@@ -1,6 +1,7 @@
 // app/page.tsx
 "use client";
 
+import { FAN_WORDS } from "@/lib/fanEdition";
 import React, { useEffect, useMemo, useState } from "react";
 import {downloadBlob} from "@/lib/download";
 import { downloadSingleCardPdf as downloadOneCard } from "@/lib/downloadSingleCard";
@@ -25,15 +26,15 @@ type GeneratedPack = {
   cardsPack?: CardsPack;
 };
 
-const SHARED_POOL_KEY = "grower-bingo:pool:v1";
-const LAST_GENERATED_PACK_KEY = "grower-bingo:lastGeneratedPack:v1";
-const LAST_PACK_KEY = "grower-bingo:lastPackId:v1";
+const SHARED_POOL_KEY = "syndicate-nights:pool:v1";
+const LAST_GENERATED_PACK_KEY = "syndicate-nights:lastGeneratedPack:v1";
+const LAST_PACK_KEY = "syndicate-nights:lastPackId:v1";
 
 // Splash
 // NOTE: We no longer use SPLASH_DISMISSED_KEY for behavior.
 // Splash now shows on EVERY open/refresh. Optional skip: ?nosplash=1
-const SPLASH_DISMISSED_KEY = "grower-bingo:splashDismissed:v1";
-const SPLASH_IMAGE_SRC = "/splash/harvest-heroes-bingo.png";
+const SPLASH_DISMISSED_KEY = "syndicate-nights:splashDismissed:v1";
+const SPLASH_IMAGE_SRC = "/banners/seed-archives.png";
 
 /**
  * Short, obvious, caller-friendly.
@@ -43,7 +44,7 @@ const SPLASH_IMAGE_SRC = "/splash/harvest-heroes-bingo.png";
  * - Prefer 1–2 words (3 max).
  * - Keep labels icon-friendly and consistent.
  */
-const DEFAULT_ITEMS = `Trellis net
+const ORIGINAL_GROWER_ITEMS = `Trellis net
 Lollipop
 Defoliate
 Stretch week
@@ -297,7 +298,7 @@ function syncPackToLocalStorage(restored: GeneratedPack) {
         usedItems: Array.isArray(restored.usedItems) ? restored.usedItems : [],
       };
       window.localStorage.setItem(
-        `grower-bingo:pack:${packId}`,
+        `syndicate-nights:pack:${packId}`,
         JSON.stringify(storedPack)
       );
     }
@@ -312,11 +313,11 @@ function syncPackToLocalStorage(restored: GeneratedPack) {
 }
 
 export default function Page() {
-  const [title, setTitle] = useState("Harvest Heroes Bingo");
-  const [sponsorName, setSponsorName] = useState("Joe’s Grows");
+  const [title, setTitle] = useState("Syndicate Nights Bingo");
+  const [sponsorName, setSponsorName] = useState("");
 
   // Locked default banner path
-  const [bannerImageUrl, setBannerImageUrl] = useState("/banners/current.png");
+  const [bannerImageUrl, setBannerImageUrl] = useState("/banners/seed-archives.png");
 
   const [bannerUpload,setBannerUpload]=useState("");
   const [bannerFile,setBannerFile]=useState("");
@@ -326,7 +327,7 @@ export default function Page() {
   const [shareStatus,setShareStatus]=useState("");
   const [sponsorLogoUrl, setSponsorLogoUrl] = useState("");
   const [qtyInput, setQtyInput] = useState("25");
-  const [itemsText, setItemsText] = useState(DEFAULT_ITEMS);
+  const [itemsText, setItemsText] = useState(FAN_WORDS);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [pack, setPack] = useState<GeneratedPack | null>(null);
@@ -350,9 +351,9 @@ export default function Page() {
     try {
       const params = new URLSearchParams(window.location.search);
       const skip = params.get("nosplash") === "1";
-      setShowSplash(!skip && !sessionStorage.getItem(SPLASH_DISMISSED_KEY));
+      setShowSplash(params.get("intro") === "1" && !skip && !sessionStorage.getItem(SPLASH_DISMISSED_KEY));
     } catch {
-      setShowSplash(true);
+      setShowSplash(false);
     }
   }, []);
 
@@ -382,7 +383,7 @@ export default function Page() {
 
   useEffect(()=>{
     try {
-      const draft=JSON.parse(localStorage.getItem("grower-bingo:host-draft") || "{}");
+      const draft=JSON.parse(localStorage.getItem("syndicate-nights:host-draft") || "{}");
       if(typeof draft.title==="string") setTitle(draft.title);
       if(typeof draft.sponsorName==="string") setSponsorName(draft.sponsorName);
       if(typeof draft.bannerImageUrl==="string") setBannerImageUrl(draft.bannerImageUrl);
@@ -394,7 +395,7 @@ export default function Page() {
   },[]);
   useEffect(()=>{
     if(!draftReady) return;
-    try {localStorage.setItem("grower-bingo:host-draft",JSON.stringify({title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText}));} catch {}
+    try {localStorage.setItem("syndicate-nights:host-draft",JSON.stringify({title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText}));} catch {}
   },[draftReady,title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText]);
 
   async function loadBannerFile(file:File) {
@@ -424,7 +425,7 @@ export default function Page() {
   }
 
   function loadDefaults() {
-    setItemsText(DEFAULT_ITEMS);
+    setItemsText(FAN_WORDS);
     setError("");
     setInfo("");
   }
@@ -511,7 +512,7 @@ export default function Page() {
           };
 
           window.localStorage.setItem(
-            `grower-bingo:pack:${packId}`,
+            `syndicate-nights:pack:${packId}`,
             JSON.stringify(storedPack)
           );
         }
@@ -640,7 +641,7 @@ export default function Page() {
           >
             <img
               src={SPLASH_IMAGE_SRC}
-              alt="Harvest Heroes Bingo"
+              alt="Syndicate Nights Bingo"
               style={{
                 width: "100%",
                 height: "auto",
@@ -685,8 +686,9 @@ export default function Page() {
         fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Arial",
       }}
     >
-      <h1 style={{ marginTop: 0, fontSize: 32 }}>Grower Bingo Generator</h1>
-      <p>Create your game, open Caller to draw squares, and use Winners to share cards or check a blackout. Play is free.</p>
+      <img src="/banners/seed-archives.png" alt="Syndicate Nights Bingo, unofficial fan edition" width={1000} height={284} style={{width:"100%",height:"auto",borderRadius:12,margin:"0 0 16px",display:"block"}} />
+      <h1 style={{ marginTop: 0, fontSize: 32 }}>Set up a round</h1>
+      <p>Create a free game, share the cards in Discord, then open Caller for the draw. Winners checks blackouts.</p>
       {pack?.requestKey ? <section style={{background:"#edf7ee",padding:16,borderRadius:12,marginBottom:16}}>
         <strong>{pack.cardsPack?.title || "Last game"}</strong>
         <p>{pack.cardsPack?.cards.length || 0} cards · Game ID: {pack.requestKey}</p>
@@ -709,7 +711,7 @@ export default function Page() {
           marginBottom: 16,
         }}
       >
-        <div style={{ display: "grid", gap: 12 }}>
+        <div className="host-panel" style={{ display: "grid", gap: 12 }}>
           <div>
             <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
               Pack title
@@ -751,7 +753,7 @@ export default function Page() {
             <input
               value={bannerImageUrl}
               onChange={(e) => setBannerImageUrl(e.target.value)}
-              placeholder="/banners/current.png"
+              placeholder="/banners/seed-archives.png"
               style={{
                 width: "100%",
                 padding: 12,
@@ -829,7 +831,10 @@ export default function Page() {
                   cursor: "pointer",
                 }}
               >
-                Load defaults
+                Syndicate mix
+              </button>
+              <button type="button" onClick={()=>{setItemsText(ORIGINAL_GROWER_ITEMS);setError("");setInfo("");}}>
+                Classic grower terms
               </button>
             </div>
 

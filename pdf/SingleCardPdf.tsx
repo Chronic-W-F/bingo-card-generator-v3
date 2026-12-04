@@ -11,12 +11,12 @@ type BingoCard = {
 type Props = {
   title?: string;
   sponsorName?: string;
-  bannerImageUrl?: string;   // "/banners/current.png", full URL, or data URI
+  bannerImageUrl?: string;   // "/banners/seed-archives.png", full URL, or data URI
   sponsorLogoUrl?: string;   // optional center square logo
   card: BingoCard;
 };
 
-const CENTER_LABEL = "Joe’s Grows";
+const CENTER_LABEL = "FREE";
 
 // Match pack PDF banner behavior
 const BANNER_HEIGHT = 70;
@@ -213,7 +213,7 @@ export default function SingleCardPdf(props: Props) {
 
         {/* Footer */}
         <View style={styles.footer}>
-          <Text>Grower Bingo</Text>
+          <Text>Syndicate Nights Bingo</Text>
           <Text>Center is FREE</Text>
         </View>
       </Page>

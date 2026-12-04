@@ -1,3 +1,4 @@
+import { FAN_COLLECTION } from "@/lib/fanEdition";
 // app/api/generate/route.ts
 import { NextResponse } from "next/server";
 import {getDb} from "@/lib/firebaseAdmin";
@@ -14,7 +15,7 @@ export const runtime = "nodejs";
 type ReqBody = {
   title?: string;
   sponsorName?: string;
-  bannerImageUrl?: string; // "/banners/current.png" preferred
+  bannerImageUrl?: string; // "/banners/seed-archives.png" preferred
   sponsorLogoUrl?: string; // optional
   qty?: number;
   quantity?: number; // allow old/new client shapes
@@ -66,9 +67,9 @@ function buildCsv(cards: { id: string; grid: string[][] }[]) {
 
 function newPackId() {
   try {
-    return `pack_${crypto.randomUUID().slice(0, 12)}`;
+    return `pack_syn_${crypto.randomUUID().slice(0, 12)}`;
   } catch {
-    return `pack_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
+    return `pack_syn_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
   }
 }
 
@@ -76,11 +77,11 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as ReqBody;
 
-    const title = String(body.title ?? "").trim().slice(0,150) || "Harvest Heroes Bingo";
+    const title = String(body.title ?? "").trim().slice(0,150) || "Syndicate Nights Bingo";
     const sponsorName = String(body.sponsorName ?? "").trim().slice(0,150);
 
     // Store the PUBLIC banner path in Firestore so phones can render it
-    const imageLink = /^\/(?:banners)\/[A-Za-z0-9_-]+\.(?:png|jpe?g)$/i.test(String(body.bannerImageUrl)) ? String(body.bannerImageUrl) : "/banners/current.png";
+    const imageLink = /^\/(?:banners)\/[A-Za-z0-9_-]+\.(?:png|jpe?g)$/i.test(String(body.bannerImageUrl)) ? String(body.bannerImageUrl) : "/banners/seed-archives.png";
     if (body.bannerUpload && !validBannerUpload(body.bannerUpload)) {
       return NextResponse.json({ok:false,error:"Upload a smaller JPEG banner and try again."},{status:400});
     }
@@ -140,7 +141,7 @@ export async function POST(req: Request) {
     }
 
     await db
-      .collection("bingoPacks")
+      .collection(FAN_COLLECTION)
       .doc(forcedPackId)
       .set(firestorePack, { merge: true });
 

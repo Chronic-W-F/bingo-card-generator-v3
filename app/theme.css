@@ -1,0 +1,19 @@
+:root{color:#17243a;background:#f1eee5;font-family:system-ui,-apple-system,sans-serif;color-scheme:light}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;min-width:0}
+.edition-header{background:#101a2b;color:#faf5e8;border-bottom:4px solid #6492c4}
+.edition-wrap{max-width:980px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px clamp(16px,6vw,44px) 25px}
+.edition-brand{color:inherit;display:grid;gap:7px;text-decoration:none}
+.edition-kicker{color:#bfcee1;font:600 .73rem/1.2 ui-monospace,monospace;letter-spacing:.16em}
+.edition-name{font:700 clamp(1.65rem,6vw,3rem)/1 Georgia,serif;letter-spacing:-.035em}
+.edition-name em{color:#91b9e2;font-weight:600}
+.edition-badge{border:1px solid #7397bd;box-shadow:inset 0 0 0 3px #101a2b,inset 0 0 0 4px #7397bd;flex:0 0 auto;font:700 .68rem/1.25 ui-monospace,monospace;letter-spacing:.075em;color:#dfebf7;text-align:center;padding:9px 11px}
+.edition-footer{max-width:980px;margin:auto;padding:24px 16px 28px;border-top:1px solid #ced5de;font-size:.82rem;line-height:1.5;color:#414f64}
+button,input,textarea{max-width:100%}
+input,textarea,select{color:#122139;background:#fffdf7}
+button{font-size:.92rem;padding:.6rem .85rem;border:1px solid #244667;border-radius:8px;background:#fffdf7;color:#18364f;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.65}
+:focus-visible{outline:3px solid #3177b3;outline-offset:3px}
+.host-panel textarea{background:#fffdf7}
+a{color:#164c7b}
+@media(max-width:420px){.edition-badge{font-size:.6rem;padding:7px}.edition-kicker{letter-spacing:.1em}}

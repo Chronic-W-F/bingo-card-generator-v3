@@ -1,3 +1,4 @@
+import { FAN_COLLECTION } from "@/lib/fanEdition";
 import React from "react";
 import {renderToBuffer} from "@react-pdf/renderer";
 import {getDb} from "@/lib/firebaseAdmin";
@@ -12,14 +13,14 @@ export async function GET(_req: Request,{params}:{params:Promise<{packId:string}
  const {packId}=await params;
  if (!validPackId(packId)) return Response.json({error:"Game not found."},{status:404});
  try {
-   const saved=(await getDb().collection("bingoPacks").doc(packId).get()).data();
+   const saved=(await getDb().collection(FAN_COLLECTION).doc(packId).get()).data();
    if (!saved || !Array.isArray(saved.cards)) return Response.json({error:"Game not found."},{status:404});
    const cards=saved.cards.map(({id,size,gridFlat}:{id:string;size:number;gridFlat:string[]})=>({
      id,grid:Array.from({length:size},(_,i)=>gridFlat.slice(i*size,(i+1)*size)),
    }));
    const pdf=await renderToBuffer(React.createElement(BingoPackPdf as any,{
      cards,title:saved.title,sponsorName:saved.sponsorName,
-     bannerImageUrl:await printableArtwork(saved.bannerImageUrl || "/banners/current.png"),
+     bannerImageUrl:await printableArtwork(saved.bannerImageUrl || "/banners/seed-archives.png"),
    }));
    return new Response(new Uint8Array(pdf),{headers:{
      "Content-Type":"application/pdf","Content-Disposition":`attachment; filename="bingo-${packId}.pdf"`,

@@ -5,13 +5,13 @@ import React, { useEffect, useMemo, useState } from "react";
 
 import {readProgress,validPackId,type CallerState} from "@/lib/hostSession";
 
-const POOL_KEY = "grower-bingo:pool:v1";
-const CALLER_STATE_KEY = "grower-bingo:callerState:v1";
-const LAST_PACK_KEY = "grower-bingo:lastPackId:v1";
-const LAST_GENERATED_PACK_KEY = "grower-bingo:lastGeneratedPack:v1";
+const POOL_KEY = "syndicate-nights:pool:v1";
+const CALLER_STATE_KEY = "syndicate-nights:callerState:v1";
+const LAST_PACK_KEY = "syndicate-nights:lastPackId:v1";
+const LAST_GENERATED_PACK_KEY = "syndicate-nights:lastGeneratedPack:v1";
 
 function packCallerKey(packId: string) {
-  return `grower-bingo:callerState:${packId}`;
+  return `syndicate-nights:callerState:${packId}`;
 }
 
 function normalizeLines(text: string): string[] {
@@ -136,7 +136,7 @@ export default function CallerPage() {
       const id = resolveBestPackId();
       setPackId(id);
       if (!id) return;
-      const cached = safeJsonParse<{title?:string;usedItems?:string[]}>(localStorage.getItem(`grower-bingo:pack:${id}`));
+      const cached = safeJsonParse<{title?:string;usedItems?:string[]}>(localStorage.getItem(`syndicate-nights:pack:${id}`));
       const state = readProgress(localStorage.getItem(packCallerKey(id)) || "",id)
         || readProgress(localStorage.getItem(CALLER_STATE_KEY) || "",id);
       if (state) {

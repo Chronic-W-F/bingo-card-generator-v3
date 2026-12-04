@@ -4,7 +4,7 @@
 // weeklyPool = full unique master pool (not auto-shrunk to 50)
 // usedItems = union of squares actually appearing across all cards (caller should use this)
 
-export const CENTER_LABEL = "Joe’s Grows";
+export const CENTER_LABEL = "FREE";
 
 export type BingoCard = {
   id: string;

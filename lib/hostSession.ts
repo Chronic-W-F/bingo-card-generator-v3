@@ -8,7 +8,7 @@ export type CallerState = {
 };
 
 export function validPackId(value: unknown): value is string {
-  return typeof value === "string" && /^pack_[a-zA-Z0-9_-]{1,100}$/.test(value) && value !== "pack_unknown";
+  return typeof value === "string" && /^pack_syn_[a-zA-Z0-9_-]{1,100}$/.test(value) && value !== "pack_unknown";
 }
 
 export function readProgress(raw: string, packId: string): CallerState | null {

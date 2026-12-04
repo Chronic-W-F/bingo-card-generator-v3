@@ -1,6 +1,6 @@
 // lib/pool.ts
 
-export const POOL_STORAGE_KEY = "grower-bingo:pool:v1";
+export const POOL_STORAGE_KEY = "syndicate-nights:pool:v1";
 
 export function normalizePoolText(text: string): string {
   const lines = (text ?? "")

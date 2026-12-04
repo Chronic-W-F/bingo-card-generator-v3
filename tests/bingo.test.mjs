@@ -18,9 +18,9 @@ test('500 distinct cards can be generated even with exactly 24 squares',()=>{
  }
 });
 test('caller restores a complete deck only for the matching game',()=>{
- const state={packId:'pack_demo123',savedAt:100,pool,called:pool.slice(0,5),remaining:pool.slice(5),lastBatch:pool.slice(2,5)};
+ const state={packId:'pack_syn_demo123',savedAt:100,pool,called:pool.slice(0,5),remaining:pool.slice(5),lastBatch:pool.slice(2,5)};
  assert.deepEqual(readProgress(JSON.stringify(state),state.packId),state);
- assert.equal(readProgress(JSON.stringify(state),'pack_other123'),null);
+ assert.equal(readProgress(JSON.stringify(state),'pack_syn_other123'),null);
  assert.equal(readProgress(JSON.stringify({...state,called:[pool[5],...state.called.slice(1)]}),state.packId),null);
  assert.equal(readProgress(JSON.stringify({...state,lastBatch:[pool[9]]}),state.packId),null);
  assert.equal(readProgress(JSON.stringify({...state,remaining:[]}),state.packId),null);
@@ -30,7 +30,7 @@ test('phone icons have small payloads and print artwork stays available',async()
  const assets=await readdir(new URL('../public/bingo-icons-small/',import.meta.url));
  assert.ok(assets.length>=15);
  for(const name of assets)assert.ok((await stat(new URL('../public/bingo-icons-small/'+name,import.meta.url))).size<30000,name);
- assert.match(await printableArtwork('/banners/current.png'),/^data:image\/png;base64,/);
+ assert.match(await printableArtwork('/banners/seed-archives.png'),/^data:image\/png;base64,/);
  assert.equal(await printableArtwork('https://example.com/banner.png'),undefined);
  assert.equal(validBannerUpload('not a JPEG'),false);
 });

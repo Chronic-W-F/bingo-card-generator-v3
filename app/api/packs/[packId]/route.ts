@@ -1,3 +1,4 @@
+import { FAN_COLLECTION } from "@/lib/fanEdition";
 // app/api/packs/[packId]/route.ts
 import { NextResponse } from "next/server";
 import {getDb} from "@/lib/firebaseAdmin";
@@ -38,7 +39,7 @@ export async function GET(
 
     const db = getDb();
 
-    const snap = await db.collection("bingoPacks").doc(packId).get();
+    const snap = await db.collection(FAN_COLLECTION).doc(packId).get();
     if (!snap.exists) {
       return NextResponse.json(
         { ok: false, error: "Pack not found." },
@@ -68,11 +69,11 @@ export async function GET(
       pack: {
         packId: data.packId || packId,
         createdAt: data.createdAt || Date.now(),
-        title: data.title || "Harvest Heroes Bingo",
+        title: data.title || "Syndicate Nights Bingo",
         sponsorName: data.sponsorName || "",
 
         // ✅ NEW: so shared digital cards match PDF styling
-        bannerImageUrl: caller ? undefined : data.bannerImageUrl || "/banners/current.png",
+        bannerImageUrl: caller ? undefined : data.bannerImageUrl || "/banners/seed-archives.png",
         sponsorLogoUrl: data.sponsorLogoUrl || "",
 
         cards: cardsExpanded,

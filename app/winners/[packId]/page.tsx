@@ -3,12 +3,12 @@
 
 import React, { use,useEffect, useMemo, useState } from "react";
 
-const CALLER_STATE_KEY = "grower-bingo:callerState:v1";
-const LAST_PACK_KEY = "grower-bingo:lastPackId:v1";
-const LAST_GENERATED_PACK_KEY = "grower-bingo:lastGeneratedPack:v1";
+const CALLER_STATE_KEY = "syndicate-nights:callerState:v1";
+const LAST_PACK_KEY = "syndicate-nights:lastPackId:v1";
+const LAST_GENERATED_PACK_KEY = "syndicate-nights:lastGeneratedPack:v1";
 
 function packCallerKey(packId: string) {
-  return `grower-bingo:callerState:${packId}`;
+  return `syndicate-nights:callerState:${packId}`;
 }
 
 function safeJsonParse<T>(raw: string | null): T | null {
@@ -65,7 +65,7 @@ type CallerState = {
 };
 
 function packStorageKey(packId: string) {
-  return `grower-bingo:pack:${packId}`;
+  return `syndicate-nights:pack:${packId}`;
 }
 
 function loadPackFromLocalStorage(packId: string): CardsPack | null {
@@ -108,7 +108,7 @@ type Assignment = {
 };
 
 function assignmentKey(packId: string, cardId: string) {
-  return `grower-bingo:assign:${packId}:${cardId}`;
+  return `syndicate-nights:assign:${packId}:${cardId}`;
 }
 
 function loadAssignment(packId: string, cardId: string): Assignment {
@@ -275,8 +275,8 @@ export default function WinnersPage({
     return stop;
   }, [route.packId,retry]);
 
-  const title = pack?.title || "Harvest Heroes Bingo";
-  const sponsorName = pack?.sponsorName || "Joe’s Grows";
+  const title = pack?.title || "Syndicate Nights Bingo";
+  const sponsorName = pack?.sponsorName || "";
 
   const called = callerState?.called || [];
   const remaining = callerState?.remaining || [];
@@ -421,9 +421,7 @@ export default function WinnersPage({
         <div style={{ fontSize: 26, fontWeight: 900, marginBottom: 4 }}>
           {title}
         </div>
-        <div style={{ fontSize: 18, color: "#6b7280" }}>
-          Sponsor: {sponsorName}
-        </div>
+        {sponsorName && <div style={{fontSize:18,color:"#6b7280"}}>Sponsor: {sponsorName}</div>}
       </div>
 
       <div

@@ -1,9 +1,9 @@
 export const metadata = {
-  applicationName: "Grower Bingo",
+  applicationName: "Syndicate Nights Bingo",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Grower Bingo",
+    title: "Syndicate Nights Bingo",
   },
   formatDetection: {
     telephone: false,

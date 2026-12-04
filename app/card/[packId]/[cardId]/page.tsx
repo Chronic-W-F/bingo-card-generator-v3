@@ -31,13 +31,13 @@ function safeJsonParse<T>(raw: string | null): T | null {
 }
 
 function packStorageKey(packId: string) {
-  return `grower-bingo:pack:${packId}`;
+  return `syndicate-nights:pack:${packId}`;
 }
 
 function loadPackFromLocalStorage(packId: string, cardId: string): CardsPack | null {
   try {
     const read = (key: string) => safeJsonParse<CardsPack>(window.localStorage.getItem(key));
-    const card = read(`grower-bingo:card:${packId}:${cardId}`);
+    const card = read(`syndicate-nights:card:${packId}:${cardId}`);
     if (card?.cards?.some(c => c.id === cardId)) return card;
     const pack = read(packStorageKey(packId));
     return pack?.cards?.some(c => c.id === cardId) && !(pack.hasCustomBanner && !pack.bannerImageUrl) ? pack : null;
@@ -58,7 +58,7 @@ async function fetchPackFromApi(packId: string, cardId: string): Promise<CardsPa
 }
 
 function marksKey(packId: string, cardId: string) {
-  return `grower-bingo:marks:${packId}:${cardId}`;
+  return `syndicate-nights:marks:${packId}:${cardId}`;
 }
 
 function loadMarks(packId: string, cardId: string): Record<string, boolean> {
@@ -127,7 +127,7 @@ export default function CardPage({
       try {
         const remote = await fetchPackFromApi(packId, cardId);
         if (cancelled) return;
-        try { localStorage.setItem(`grower-bingo:card:${packId}:${cardId}`, JSON.stringify(remote)); } catch {}
+        try { localStorage.setItem(`syndicate-nights:card:${packId}:${cardId}`, JSON.stringify(remote)); } catch {}
         setPack(remote);
         setCard(remote.cards[0]);
       } catch (error) {
@@ -143,10 +143,9 @@ export default function CardPage({
     };
   }, [packId, cardId, retry]);
 
-  const title = pack?.title || "Harvest Heroes Bingo";
-  const sponsorName = pack?.sponsorName || "Joe’s Grows";
-  const bannerUrl = pack?.bannerImageUrl || "/banners/current.png";
-  const bgUrl = "/banners/bud-light.png";
+  const title = pack?.title || "Syndicate Nights Bingo";
+  const sponsorName = pack?.sponsorName || "";
+  const bannerUrl = pack?.bannerImageUrl || "/banners/seed-archives.png";
 
   const size = card?.grid?.length || 5;
   const center = Math.floor(size / 2);
@@ -184,7 +183,7 @@ export default function CardPage({
     <div
       style={{
         minHeight: "100dvh",
-        backgroundImage: `url(${bgUrl})`,
+        backgroundImage: "linear-gradient(140deg,#101b30,#213e60)",
         backgroundSize: "cover",
         backgroundPosition: "center",
         backgroundAttachment: "fixed",
@@ -234,7 +233,7 @@ export default function CardPage({
             <h1 style={{ margin: "0 0 6px 0", fontSize: 44, lineHeight: 1.05 }}>
               {title}
             </h1>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>Sponsor: {sponsorName}</div>
+            {sponsorName && <div style={{fontSize:18,fontWeight:700}}>Sponsor: {sponsorName}</div>}
             <div style={{ fontSize: 18, fontWeight: 700 }}>
               Card ID: <span style={{ fontWeight: 900 }}>{card.id}</span>
             </div>
@@ -289,7 +288,7 @@ export default function CardPage({
                         ? "2px solid #10b981"
                         : "1px solid rgba(255,255,255,0.18)",
                       // ✅ always fill green when marked
-                      background: marked ? "#065f46" : "rgba(0,0,0,0.82)",
+                      background: marked ? "#255d96" : "rgba(0,0,0,0.82)",
                       color: "white",
                       fontWeight: 850,
                       padding: 10,
@@ -335,7 +334,7 @@ export default function CardPage({
                         position: "absolute",
                         inset: 0,
                         // If marked: green tint overlay. If not: normal dark overlay.
-                        background: marked ? "rgba(6, 95, 70, 0.72)" : "rgba(0,0,0,0.38)",
+                        background: marked ? "rgba(38, 107, 181, 0.77)" : "rgba(0,0,0,0.38)",
                         pointerEvents: "none",
                       }}
                     />

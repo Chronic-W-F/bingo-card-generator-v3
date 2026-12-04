@@ -1,5 +1,5 @@
 /* Only cache rendered screens and versioned assets, never game API data. */
-const PREFIX = "harvest-bingo-";
+const PREFIX = "syndicate-nights-bingo-";
 const CACHE = PREFIX + "v3.1";
 const MAX_ITEMS = 150;
 self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
@@ -42,7 +42,7 @@ self.addEventListener("fetch", event => {
       const fallback = await cache.match(request);
       if (fallback) return fallback;
       if (page) return new Response(
-        "<!doctype html><meta name=viewport content='width=device-width, initial-scale=1'><title>Grower Bingo offline</title><main><h1>You’re offline</h1><p>Reconnect and reopen the game or card link.</p></main>",
+        "<!doctype html><meta name=viewport content='width=device-width, initial-scale=1'><title>Syndicate Nights Bingo offline</title><main><h1>You’re offline</h1><p>Reconnect and reopen the game or card link.</p></main>",
         {status:503,headers:{"Content-Type":"text/html; charset=utf-8"}}
       );
       throw err;

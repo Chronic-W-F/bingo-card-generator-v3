@@ -1,3 +1,4 @@
+import { FAN_COLLECTION } from "@/lib/fanEdition";
 // app/api/card-pdf/route.ts
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -17,7 +18,7 @@ type BingoCard = {
 type Body = {
   title?: string;
   sponsorName?: string;
-  bannerImageUrl?: string; // expects "/banners/current.png"
+  bannerImageUrl?: string; // expects "/banners/seed-archives.png"
   sponsorLogoUrl?: string;
   card?: BingoCard;
   packId?: string;
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
     const body = (await req.json()) as Body;
 
     if (validPackId(body.packId) && typeof body.cardId === "string") {
-      const saved = (await getDb().collection("bingoPacks").doc(body.packId).get()).data();
+      const saved = (await getDb().collection(FAN_COLLECTION).doc(body.packId).get()).data();
       const entry = saved?.cards?.find((c: {id: string}) => c.id === body.cardId);
       if (!entry) return Response.json({error:"Card not found."},{status:404});
       const grid=Array.from({length:entry.size},(_,i)=>entry.gridFlat.slice(i*entry.size,(i+1)*entry.size));
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
       return Response.json({ error: "Missing or invalid card payload" }, { status: 400 });
     }
 
-    const bannerDataUri = await printableArtwork(body.bannerImageUrl || "/banners/current.png");
+    const bannerDataUri = await printableArtwork(body.bannerImageUrl || "/banners/seed-archives.png");
 
     const doc = React.createElement(SingleCardPdf as any, {
       title: body.title || "Bingo Card",

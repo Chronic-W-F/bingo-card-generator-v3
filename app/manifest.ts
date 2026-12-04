@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Grower Bingo",
-    short_name: "Grower Bingo",
-    description: "Bingo card generator + caller for Harvest Heroes.",
+    name: "Syndicate Nights Bingo",
+    short_name: "Syndicate Nights Bingo",
+    description: "Bingo card generator + caller for Syndicate Nights.",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

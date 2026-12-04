@@ -5,7 +5,7 @@ import {validPackId} from "@/lib/hostSession";
 export default function WinnersEntry(){
   useEffect(()=>{
     try {
-      const id=localStorage.getItem("grower-bingo:lastPackId:v1");
+      const id=localStorage.getItem("syndicate-nights:lastPackId:v1");
       if(validPackId(id)) location.replace(`/winners/${encodeURIComponent(id)}`);
     } catch {}
   },[]);
