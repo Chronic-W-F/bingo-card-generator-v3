@@ -1,6 +1,7 @@
 // app/winners/[packId]/page.tsx
 "use client";
 
+import {useLiveCalls} from "@/lib/useLiveCalls";
 import React, { use,useEffect, useMemo, useState } from "react";
 
 const CALLER_STATE_KEY = "syndicate-nights:callerState:v1";
@@ -200,6 +201,7 @@ export default function WinnersPage({
   const route=use(params);
   const [origin, setOrigin] = useState<string>("");
   const [packId, setPackId] = useState<string>("");
+  const live=useLiveCalls(packId);
   const [pack, setPack] = useState<CardsPack | null>(null);
 
   const [loading,setLoading]=useState(true);
@@ -278,8 +280,8 @@ export default function WinnersPage({
   const title = pack?.title || "Syndicate Nights Bingo";
   const sponsorName = pack?.sponsorName || "";
 
-  const called = callerState?.called || [];
-  const remaining = callerState?.remaining || [];
+  const called=(live.status==="connected"||live.status==="reconnecting")?live.called:callerState?.called||[];
+  const waiting = live.status==="connected" && pack ? new Set(pack.cards.flatMap(card=>card.grid.flatMap((row,r)=>row.filter((_,c)=>r!==2||c!==2)))).size-called.length : callerState?.remaining.length||0;
   const savedAt = callerState?.savedAt ?? null;
 
   const rows = useMemo(() => {
@@ -337,7 +339,7 @@ export default function WinnersPage({
   }
 
   if (!pack) return <main style={{padding:20,fontFamily:"system-ui"}}>
-    <h1>Winners</h1>
+    <h1>Digital Cards &amp; Winners</h1>
     <p role="status">{loading ? "Loading the game…" : "Couldn’t load this game. Check the link or try again."}</p>
     {!loading && <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry game</button>}{" "}
     <a href="/?nosplash=1">Back to Generator</a>
@@ -362,12 +364,12 @@ export default function WinnersPage({
         }}
       >
         <div>
-          <h1 style={{ marginTop: 0, marginBottom: 8 }}>Winners</h1>
+          <h1 style={{ marginTop: 0, marginBottom: 8 }}>Digital Cards &amp; Winners</h1>
           <div style={{ color: "#6b7280", fontSize: 13 }}>
             Game ID: <b>{packId}</b> | Calls:{" "}
-            <b>{callerState ? "Loaded on this browser" : "None saved on this browser"}</b> | Saved:{" "}
+            <b>{live.status==="connected"?"Synced to Caller":callerState?"Loaded on this browser":"None saved on this browser"}</b> | Saved:{" "}
             <b>{formatSavedAt(savedAt)}</b> | Called: <b>{called.length}</b> |
-            Remaining: <b>{remaining.length}</b>
+            Remaining: <b>{waiting}</b>
           </div>
         </div>
 
@@ -440,6 +442,7 @@ export default function WinnersPage({
         </div>
       </div>
 
+      <p>Open or copy a player’s digital card below. New games highlight called squares automatically.</p>
       {/* Copy box */}
       {activeCopyUrl ? (
         <div
@@ -624,6 +627,7 @@ export default function WinnersPage({
                       }}
                     >
                       {card.id}
+                      <a href={`/card/${encodeURIComponent(packId)}/${encodeURIComponent(card.id)}`} target="_blank" rel="noopener noreferrer" style={{display:"block",marginBottom:6,fontWeight:700}}>Open digital card</a>
                     </td>
 
                     <td style={{ padding: 10, borderBottom: "1px solid #f3f4f6" }}>
@@ -642,7 +646,7 @@ export default function WinnersPage({
                           minWidth: 170,
                         }}
                       >
-                        Copy link
+                        Copy player link
                       </button>
                     </td>
 

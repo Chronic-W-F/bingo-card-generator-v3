@@ -1,3 +1,4 @@
+import {createHash,randomBytes} from "node:crypto";
 import { FAN_COLLECTION } from "@/lib/fanEdition";
 // app/api/generate/route.ts
 import { NextResponse } from "next/server";
@@ -140,10 +141,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ok:false,error:"This pack is too large. Use fewer cards or a smaller banner."},{status:400});
     }
 
-    await db
-      .collection(FAN_COLLECTION)
-      .doc(forcedPackId)
-      .set(firestorePack, { merge: true });
+    const hostKey=randomBytes(32).toString("base64url");
+    const packRef=db.collection(FAN_COLLECTION).doc(forcedPackId);
+    const batch=db.batch();
+    batch.create(packRef,firestorePack);
+    batch.create(packRef.collection("live").doc("round"),{
+      called:[],revision:0,allowed:cardsPack.usedItems,
+      hostHash:createHash("sha256").update(hostKey).digest("hex"),
+    });
+    await batch.commit();
 
     return NextResponse.json({
       ok: true,
@@ -151,6 +157,7 @@ export async function POST(req: Request) {
       csv,
       createdAt: forcedCreatedAt,
       requestKey: forcedPackId,
+      hostKey,
       usedItems: cardsPack.usedItems ?? [],
       cardsPack: {
         packId: forcedPackId,
@@ -165,7 +172,7 @@ export async function POST(req: Request) {
 
         cards: cardsPack.cards,
       },
-    });
+    },{headers:{"Cache-Control":"no-store"}});
   } catch (e: any) {
     console.error("Bingo generation failed",e?.code || e?.name);
     return NextResponse.json({ok:false,error:"Couldn’t save the game. Please try again."},{status:500});

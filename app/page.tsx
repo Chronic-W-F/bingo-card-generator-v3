@@ -1,6 +1,7 @@
 // app/page.tsx
 "use client";
 
+import {hostKeyName} from "@/lib/liveCalls";
 import { FAN_WORDS } from "@/lib/fanEdition";
 import React, { useEffect, useMemo, useState } from "react";
 import {downloadBlob} from "@/lib/download";
@@ -488,6 +489,13 @@ export default function Page() {
         cardsPack: data.cardsPack,
       };
 
+      let hostSaved=false;
+      try {
+        if(typeof data.hostKey==="string"){
+          localStorage.setItem(hostKeyName(nextPack.requestKey),data.hostKey);
+          hostSaved=true;
+        }
+      } catch {}
       setPack(nextPack);
 
       try {
@@ -529,7 +537,7 @@ export default function Page() {
         }
       }
 
-      setInfo(`Game ready: ${nextPack.cardsPack?.cards.length} cards. Open Caller to start or Winners to share cards.`);
+      setInfo(hostSaved?`Game ready: ${nextPack.cardsPack?.cards.length} cards. Open Digital Cards to share player links, then use Caller to start.`:"Game saved, but this browser couldn’t keep the host controls. Enable browser storage and generate a new game before hosting.");
     } catch (e: any) {
       setError(e?.name==="TimeoutError"?"The save took too long. Check your connection before trying again.":e?.message || "Generate failed.");
     } finally {
@@ -693,13 +701,14 @@ export default function Page() {
         <strong>{pack.cardsPack?.title || "Last game"}</strong>
         <p>{pack.cardsPack?.cards.length || 0} cards · Game ID: {pack.requestKey}</p>
         <a href={`/caller?pack=${encodeURIComponent(pack.requestKey)}`}>Open Caller</a>{" · "}
-        <a href={`/winners/${encodeURIComponent(pack.requestKey)}`}>Share cards / check winners</a>{" · "}
+        <a href={`/winners/${encodeURIComponent(pack.requestKey)}`}>Digital Cards &amp; Winners</a>{" · "}
+        {pack.cardsPack?.cards[0] && <><a href={`/card/${encodeURIComponent(pack.requestKey)}/${encodeURIComponent(pack.cardsPack.cards[0].id)}`} target="_blank" rel="noopener noreferrer">Preview first digital card</a>{" · "}</>}
         <button type="button" onClick={async()=>{
           try {
             await navigator.clipboard.writeText(location.origin+`/caller?pack=${encodeURIComponent(pack.requestKey)}`);
-            setShareStatus("Host link copied. Share it only with your co-hosts.");
+            setShareStatus("Caller link copied. Hosting controls stay in the browser that generated the cards.");
           } catch {setShareStatus("Couldn’t copy. Open Caller and copy its address.");}
-        }}>Copy host link</button>
+        }}>Copy caller link</button>
         <p role="status">{shareStatus}</p>
       </section> : <p><a href="/caller">Open an existing game by ID</a></p>}
 
@@ -952,7 +961,7 @@ export default function Page() {
                 minWidth: 220,
               }}
             >
-              Open Winners
+              Digital Cards &amp; Winners
             </button>
 
             <a

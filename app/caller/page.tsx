@@ -1,8 +1,9 @@
 // app/caller/page.tsx
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
+import {hostKeyName,sameCalls,type CallSnapshot} from "@/lib/liveCalls";
 import {readProgress,validPackId,type CallerState} from "@/lib/hostSession";
 
 const POOL_KEY = "syndicate-nights:pool:v1";
@@ -85,6 +86,12 @@ function resolveBestPackId(): string {
 }
 
 export default function CallerPage() {
+  const [live,setLive]=useState<boolean|null>(null);
+  const [hostKey,setHostKey]=useState("");
+  const [syncing,setSyncing]=useState(false);
+  const [needsReload,setNeedsReload]=useState(false);
+  const revision=useRef(0),mutationInFlight=useRef(false);
+  const cannotDraw=syncing || needsReload || live===null || (live && !hostKey);
   const [packId, setPackId] = useState<string>("");
   const [opening, setOpening] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -129,42 +136,49 @@ export default function CallerPage() {
   }
 
   useEffect(() => {
-    let cancelled = false;
-    setOpening(true);
-    setError("");
+    let cancelled=false;
+    setOpening(true);setError("");setLive(null);setNeedsReload(false);
     async function openGame() {
-      const id = resolveBestPackId();
+      const id=resolveBestPackId();
       setPackId(id);
-      if (!id) return;
-      const cached = safeJsonParse<{title?:string;usedItems?:string[]}>(localStorage.getItem(`syndicate-nights:pack:${id}`));
-      const state = readProgress(localStorage.getItem(packCallerKey(id)) || "",id)
-        || readProgress(localStorage.getItem(CALLER_STATE_KEY) || "",id);
-      if (state) {
-        applyProgress(state);
-        setGameTitle(cached?.title || "");
-        setStatusMsg("Resumed this game’s calls on this browser.");
-        return;
-      }
-      let data = cached;
-      if (!data?.usedItems?.length) {
-        const res = await fetch(`/api/packs/${encodeURIComponent(id)}?view=caller`,{
+      if(!id) return;
+      let cached:{title?:string;usedItems?:string[]}|null=null, state:CallerState|null=null, key="";
+      try {
+        cached=safeJsonParse(localStorage.getItem(`syndicate-nights:pack:${id}`));
+        state=readProgress(localStorage.getItem(packCallerKey(id))||"",id) ||
+          readProgress(localStorage.getItem(CALLER_STATE_KEY)||"",id);
+        key=localStorage.getItem(hostKeyName(id))||"";
+      } catch {}
+      const req=await fetch(`/api/packs/${encodeURIComponent(id)}/calls?fresh=1`,{
+        cache:"no-store",signal:AbortSignal.timeout(10000),
+      });
+      if(!req.ok) throw new Error("Couldn’t check live calls. Retry the game.");
+      const liveData:CallSnapshot=await req.json();
+      let data=cached;
+      if (!data?.usedItems?.length && !state) {
+        const res=await fetch(`/api/packs/${encodeURIComponent(id)}?view=caller`,{
           cache:"no-store",signal:AbortSignal.timeout(12000),
         });
-        if (!res.ok) throw new Error(res.status===404 ? "Game not found. Check the game ID." : "Could not open the game. Please retry.");
+        if (!res.ok) throw new Error(res.status===404?"Game not found. Check the game ID.":"Couldn’t open the game. Please retry.");
         data=(await res.json()).pack;
       }
-      if (cancelled) return;
-      const pool = uniqCaseSensitive((data?.usedItems || []).filter(item => typeof item === "string" && item.trim()));
-      if (pool.length < 24) throw new Error("This game doesn’t have enough squares to call.");
-      setGameTitle(data?.title || "");
-      applyProgress({packId:id,savedAt:null,pool,remaining:shuffle(pool),called:[],lastBatch:[]});
-      setStatusMsg("Game ready. Calls will be saved in this browser.");
+      if(cancelled) return;
+      revision.current=liveData.revision;
+      setLive(liveData.enabled);setHostKey(key);
+      const pool=state?.pool || uniqCaseSensitive((data?.usedItems || []).filter(item=>typeof item==="string" && item.trim()));
+      if(pool.length<24) throw new Error("This game doesn’t have enough squares to call.");
+      const authoritative=liveData.enabled?liveData.called:state?.called||[];
+      const savedMatches=state && sameCalls(state.called,authoritative);
+      const calledSet=new Set(authoritative);
+      applyProgress(savedMatches && state?state:{packId:id,savedAt:null,pool,remaining:shuffle(pool.filter(x=>!calledSet.has(x))),called:authoritative,lastBatch:[]});
+      setGameTitle(data?.title||"");
+      setStatusMsg(liveData.enabled?(key?"Live calls are ready.":"This browser has the game link, but not its host controls. Open Caller in the browser that generated the cards."):"Older game: cards can be marked by hand, but live calls are not available.");
     }
-    openGame().catch(e => {
-      if (!cancelled) setError(e.name==="TimeoutError" ? "The game took too long to load. Please retry." : e.message);
-    }).finally(() => { if (!cancelled) setOpening(false); });
-    return () => {cancelled=true;};
-  }, [retry]);
+    openGame().catch(e=>{
+      if(!cancelled) setError(e.name==="TimeoutError"?"The game took too long to load. Please retry.":e.message);
+    }).finally(()=>{if(!cancelled)setOpening(false);});
+    return ()=>{cancelled=true;};
+  },[retry]);
 
   // Keep edits separate from the active deck until the host saves and reshuffles.
   function persistPoolOnly(items: string[]) {
@@ -175,12 +189,31 @@ export default function CallerPage() {
     }
   }
 
-  function saveProgress(state: CallerState, success: string) {
-    if (saveCallerStateEverywhere(state)) setStatusMsg(success);
-    else {
-      setLastSavedAt(null);
-      setStatusMsg("This browser couldn’t save your progress. Download a backup before leaving.");
+  async function saveProgress(state:CallerState, success:string) {
+    if(cannotDraw || mutationInFlight.current) return;
+    if(live) {
+      mutationInFlight.current=true;
+      setSyncing(true);
+      setStatusMsg("Sending calls to player cards…");
+      try {
+        const result=await fetch(`/api/packs/${encodeURIComponent(packId)}/calls`,{
+          method:"PUT",headers:{"Content-Type":"application/json",Authorization:`Bearer ${hostKey}`},
+          body:JSON.stringify({called:state.called,revision:revision.current}),signal:AbortSignal.timeout(10000),
+        });
+        const body=await result.json();
+        if(!result.ok) throw new Error(body.error||"Couldn’t confirm what players received.");
+        revision.current=body.revision;
+      } catch(error) {
+        setStatusMsg("");
+        setNeedsReload(true);
+        setError(error instanceof Error && error.name!=="TimeoutError"?error.message:"Couldn’t confirm the update. Reload calls before continuing.");
+        return;
+      } finally {mutationInFlight.current=false;setSyncing(false);}
     }
+    applyProgress(state);
+    const saved=saveCallerStateEverywhere(state);
+    setStatusMsg(live?success+" Player cards will update automatically.":
+      saved?success:"This browser couldn’t save your progress. Download a backup before leaving.");
   }
 
   function exportProgress() {
@@ -203,8 +236,7 @@ export default function CallerPage() {
       if (called.length && !window.confirm("Replace the calls currently saved on this device?")) return;
       setError("");
       const next={...state,savedAt:Date.now()};
-      applyProgress(next);
-      saveProgress(next,"Game progress restored.");
+      await saveProgress(next,"Game progress restored.");
     } catch {setError("Couldn’t read that backup. Try the downloaded JSON file.");}
   }
 
@@ -232,19 +264,11 @@ export default function CallerPage() {
       lastBatch: [],
     };
 
-    setPoolItems(normalized);
-    setRemaining(shuffled);
-    setCalled([]);
-    setLastBatch([]);
-    setLastSavedAt(nextState.savedAt);
-
-    saveProgress(nextState,"Caller pool saved and reshuffled.");
+    void saveProgress(nextState,"Caller pool saved and reshuffled.");
   }
 
   function openConfirmNextDraw() {
     setError("");
-
-    const thisPackId = packId;
 
     if (poolItems.length < 24) {
       setError("Pool too small. Need at least 24 unique items.");
@@ -261,7 +285,7 @@ export default function CallerPage() {
     setConfirmPreview(preview);
     setConfirmOpen(true);
 
-    setStatusMsg(`Ready to draw ${count}. (Will save under pack ${thisPackId})`);
+    setStatusMsg(`Ready to draw ${count}.`);
   }
 
   function doNextDrawConfirmed() {
@@ -275,10 +299,6 @@ export default function CallerPage() {
     const nextRemaining = remaining.slice(count);
     const nextCalled = [...called, ...batch];
 
-    setRemaining(nextRemaining);
-    setCalled(nextCalled);
-    setLastBatch(batch);
-
     const nextState: CallerState = {
       packId: thisPackId,
       savedAt: Date.now(),
@@ -288,8 +308,7 @@ export default function CallerPage() {
       lastBatch: batch,
     };
 
-    setLastSavedAt(nextState.savedAt);
-    saveProgress(nextState,`Drew ${count}. Progress saved on this browser.`);
+    void saveProgress(nextState,`Drew ${count}.`);
   }
 
   function undoLastBatch() {
@@ -301,10 +320,6 @@ export default function CallerPage() {
     const nextCalled = called.slice(0, Math.max(0, called.length - lastBatch.length));
     const nextRemaining = [...lastBatch, ...remaining];
 
-    setCalled(nextCalled);
-    setRemaining(nextRemaining);
-    setLastBatch([]);
-
     const nextState: CallerState = {
       packId: thisPackId,
       savedAt: Date.now(),
@@ -314,8 +329,7 @@ export default function CallerPage() {
       lastBatch: [],
     };
 
-    setLastSavedAt(nextState.savedAt);
-    saveProgress(nextState,"Undid the last batch.");
+    void saveProgress(nextState,"Undid the last batch.");
   }
 
   function resetGame() {
@@ -340,12 +354,7 @@ export default function CallerPage() {
       lastBatch: [],
     };
 
-    setRemaining(reshuffled);
-    setCalled([]);
-    setLastBatch([]);
-    setLastSavedAt(nextState.savedAt);
-
-    saveProgress(nextState,"Game reset and reshuffled.");
+    void saveProgress(nextState,"Game reset and reshuffled.");
   }
 
   // Clamp only on blur (mobile-friendly)
@@ -360,7 +369,7 @@ export default function CallerPage() {
   }
 
   const winnersHref = `/winners/${encodeURIComponent(packId)}`;
-  if (opening || !packId || !poolItems.length) return (
+  if (opening || !packId || !poolItems.length || live===null) return (
     <main style={{maxWidth:700,margin:"2rem auto",padding:16,fontFamily:"system-ui"}}>
       <h1>Bingo Caller</h1>
       <a href="/?nosplash=1">Back to Generator</a>
@@ -423,14 +432,15 @@ export default function CallerPage() {
               display: "inline-block",
             }}
           >
-            Open Winners
+            Digital Cards &amp; Winners
           </a>
         </div>
       </div>
 
       <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 12 }}>
         {gameTitle && <strong>{gameTitle} · </strong>}Game ID: <b>{packId}</b>
-        <div>Share player card links from Winners. This is the host screen.</div>
+        <div>Share player links from Digital Cards &amp; Winners. This is the host screen.</div>
+        {needsReload && <button type="button" onClick={()=>setRetry(n=>n+1)}>Reload calls</button>}
       </div>
 
       <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
@@ -461,7 +471,7 @@ export default function CallerPage() {
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <button
               onClick={openConfirmNextDraw}
-              disabled={!remaining.length}
+              disabled={!remaining.length || !!cannotDraw}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -477,7 +487,7 @@ export default function CallerPage() {
 
             <button
               onClick={undoLastBatch}
-              disabled={!lastBatch.length}
+              disabled={!lastBatch.length || !!cannotDraw}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -492,6 +502,7 @@ export default function CallerPage() {
 
             <button
               onClick={resetGame}
+              disabled={!!cannotDraw}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -512,7 +523,7 @@ export default function CallerPage() {
               <summary>Move this game to another device</summary>
               <p>Download the progress file. On the other device, open this same Caller link and import the file.</p>
               <button type="button" onClick={exportProgress}>Download progress</button>{" "}
-              <label>Import progress <input type="file" accept=".json,application/json" onChange={e=>{
+              <label>Import progress <input type="file" disabled={!!cannotDraw} accept=".json,application/json" onChange={e=>{
                 const file=e.target.files?.[0];e.currentTarget.value="";if(file) void importProgress(file);
               }} /></label>
             </details>
@@ -531,6 +542,7 @@ export default function CallerPage() {
 
               <button
                 onClick={handleSavePoolAndReshuffle}
+                disabled={!!cannotDraw}
                 style={{
                   padding: "10px 14px",
                   borderRadius: 10,
@@ -632,7 +644,7 @@ export default function CallerPage() {
                 Cancel
               </button>
               <button
-                onClick={doNextDrawConfirmed}
+                onClick={doNextDrawConfirmed} disabled={!!cannotDraw}
                 style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid #111827", background: "#111827", color: "white", cursor: "pointer" }}
               >
                 Draw now

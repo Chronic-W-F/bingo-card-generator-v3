@@ -3,6 +3,8 @@
 
 import React, { use,useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import {useLiveCalls} from "@/lib/useLiveCalls";
+import {cellHighlight} from "@/lib/liveCalls";
 import { getCompactIcon } from "@/lib/compactIcons";
 
 type BingoCard = {
@@ -91,6 +93,8 @@ export default function CardPage({
   const packId=route.packId.trim();
   const cardId=route.cardId.trim();
 
+  const live=useLiveCalls(packId);
+  const callSet=useMemo(()=>new Set(live.called),[live.called]);
   const [pack, setPack] = useState<CardsPack | null>(null);
   const [card, setCard] = useState<BingoCard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -170,11 +174,6 @@ export default function CardPage({
     saveMarks(packId, cardId, {});
   }
 
-  function isMarked(r: number, c: number) {
-    if (r === center && c === center) return true;
-    return !!marks[cellKey(r, c)];
-  }
-
   if (loading) return <div style={{ padding: 16 }}>Loading card…</div>;
   if (error || !pack || !card)
     return <div style={{padding:16}}><p role="alert">{error || "Error loading card."}</p><button type="button" onClick={() => setRetry(n => n + 1)}>Retry card</button></div>;
@@ -239,6 +238,15 @@ export default function CardPage({
             </div>
           </div>
 
+          <section aria-label="Live calls" style={{marginTop:12,borderRadius:12,background:"#14243a",color:"#fff",padding:"10px 12px"}}>
+            <strong role="status">{live.status==="connected"?"Live calls connected":
+              live.status==="manual"?"Manual card":"Checking live calls…"}</strong>
+            {live.status==="reconnecting" && <p>Reconnecting. Your last highlights stay on the card.</p>}
+            {live.status==="connected" && <div>{live.called.length?`Latest call: ${live.called.at(-1)} · ${live.called.length} called`:"Waiting for the first call."}</div>}
+            <div style={{fontSize:13,marginTop:4}}>{live.status==="manual"?
+              "Tap squares to mark your card. This game was made before live calls.":
+              "Gold squares are live calls. You can still tap squares to mark them yourself."}</div>
+          </section>
           <button
             onClick={() => setConfirmClearOpen(true)}
             style={{
@@ -254,7 +262,7 @@ export default function CardPage({
               cursor: "pointer",
             }}
           >
-            Clear marks
+            Clear my marks
           </button>
         </div>
 
@@ -272,23 +280,25 @@ export default function CardPage({
           >
             {grid.map((row, r) =>
               row.map((label, c) => {
-                const marked = isMarked(r, c);
                 const isCenter = r === center && c === center;
+                const highlight=cellHighlight(!isCenter&&callSet.has(label),!!marks[cellKey(r,c)],isCenter);
+                const marked=highlight!=="none";
+                const called=highlight==="called";
 
                 const iconSrc = !isCenter ? getCompactIcon(label) : undefined;
 
                 return (
                   <button
                     key={`${r}-${c}`}
+                    aria-pressed={marked}
+                    aria-label={isCenter?"Free square":called?`${label}: called`:label}
+                    data-highlight={highlight}
                     onClick={() => toggleMark(r, c)}
                     style={{
                       aspectRatio: "1 / 1",
                       borderRadius: 18,
-                      border: marked
-                        ? "2px solid #10b981"
-                        : "1px solid rgba(255,255,255,0.18)",
-                      // ✅ always fill green when marked
-                      background: marked ? "#255d96" : "rgba(0,0,0,0.82)",
+                      border: called?"3px solid #ffcb69":marked?"2px solid #83adda":"1px solid rgba(255,255,255,0.18)",
+                      background: called ? "#604117" : marked ? "#255d96" : "rgba(0,0,0,0.82)",
                       color: "white",
                       fontWeight: 850,
                       padding: 10,
@@ -334,7 +344,7 @@ export default function CardPage({
                         position: "absolute",
                         inset: 0,
                         // If marked: green tint overlay. If not: normal dark overlay.
-                        background: marked ? "rgba(38, 107, 181, 0.77)" : "rgba(0,0,0,0.38)",
+                        background: called ? "rgba(112,73,16,0.78)" : marked ? "rgba(38, 107, 181, 0.77)" : "rgba(0,0,0,0.38)",
                         pointerEvents: "none",
                       }}
                     />
@@ -408,7 +418,7 @@ export default function CardPage({
                 marginBottom: 14,
               }}
             >
-              This will remove every checked square on this card. You can’t undo it.
+              This clears your manual marks. Live calls stay highlighted until the host undoes or resets them.
             </div>
 
             <div
@@ -449,7 +459,7 @@ export default function CardPage({
                   cursor: "pointer",
                 }}
               >
-                Clear marks
+                Clear my marks
               </button>
             </div>
           </div>
