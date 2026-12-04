@@ -84,7 +84,6 @@ function shuffle<T>(arr: T[], seed?: number): T[] {
 
 export function sampleUnique<T>(items: T[], n: number, seed?: number): T[] {
   if (n <= 0) return [];
-  if (n >= items.length) return items.slice();
   const shuffled = shuffle(items, seed);
   return shuffled.slice(0, n);
 }

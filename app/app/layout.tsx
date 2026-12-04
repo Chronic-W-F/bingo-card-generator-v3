@@ -9,3 +9,7 @@ export const metadata = {
     telephone: false,
   },
 };
+
+export default function BingoLayout({children}:{children:React.ReactNode}) {
+  return children;
+}

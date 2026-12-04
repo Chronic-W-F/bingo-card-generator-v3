@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import {downloadBlob} from "@/lib/download";
 import { downloadSingleCardPdf as downloadOneCard } from "@/lib/downloadSingleCard";
 
 type CardsPack = {
@@ -9,11 +10,14 @@ type CardsPack = {
   createdAt: number;
   title?: string;
   sponsorName?: string;
+  bannerImageUrl?: string;
+  hasCustomBanner?: boolean;
+  sponsorLogoUrl?: string;
   cards: { id: string; grid: string[][] }[];
 };
 
 type GeneratedPack = {
-  pdfBase64: string;
+  pdfBase64?: string;
   csv: string;
   createdAt: number;
   requestKey: string;
@@ -314,6 +318,12 @@ export default function Page() {
   // Locked default banner path
   const [bannerImageUrl, setBannerImageUrl] = useState("/banners/current.png");
 
+  const [bannerUpload,setBannerUpload]=useState("");
+  const [bannerFile,setBannerFile]=useState("");
+  const [bannerBusy,setBannerBusy]=useState(false);
+  const [pdfBusy,setPdfBusy]=useState(false);
+  const [draftReady,setDraftReady]=useState(false);
+  const [shareStatus,setShareStatus]=useState("");
   const [sponsorLogoUrl, setSponsorLogoUrl] = useState("");
   const [qtyInput, setQtyInput] = useState("25");
   const [itemsText, setItemsText] = useState(DEFAULT_ITEMS);
@@ -340,14 +350,14 @@ export default function Page() {
     try {
       const params = new URLSearchParams(window.location.search);
       const skip = params.get("nosplash") === "1";
-      setShowSplash(!skip);
+      setShowSplash(!skip && !sessionStorage.getItem(SPLASH_DISMISSED_KEY));
     } catch {
       setShowSplash(true);
     }
   }, []);
 
   function dismissSplash() {
-    // No localStorage write. Splash will show again on next load.
+    try {sessionStorage.setItem(SPLASH_DISMISSED_KEY,"1");} catch {}
     setShowSplash(false);
     // keep them at the top of the generator UI
     try {
@@ -361,7 +371,7 @@ export default function Page() {
       const raw = window.localStorage.getItem(LAST_GENERATED_PACK_KEY);
       if (!raw) return;
       const restored = JSON.parse(raw) as GeneratedPack;
-      if (restored?.pdfBase64 && restored?.requestKey) {
+      if (restored?.requestKey && restored?.cardsPack?.cards?.length) {
         setPack(restored);
         syncPackToLocalStorage(restored);
       }
@@ -370,14 +380,48 @@ export default function Page() {
     }
   }, []);
 
-  // Keep the editable pool saved (this is NOT Option B, just convenience)
-  useEffect(() => {
+  useEffect(()=>{
     try {
-      window.localStorage.setItem(SHARED_POOL_KEY, poolLines.join("\n"));
-    } catch {
-      // ignore
-    }
-  }, [poolLines]);
+      const draft=JSON.parse(localStorage.getItem("grower-bingo:host-draft") || "{}");
+      if(typeof draft.title==="string") setTitle(draft.title);
+      if(typeof draft.sponsorName==="string") setSponsorName(draft.sponsorName);
+      if(typeof draft.bannerImageUrl==="string") setBannerImageUrl(draft.bannerImageUrl);
+      if(typeof draft.sponsorLogoUrl==="string") setSponsorLogoUrl(draft.sponsorLogoUrl);
+      if(typeof draft.qtyInput==="string") setQtyInput(draft.qtyInput);
+      if(typeof draft.itemsText==="string") setItemsText(draft.itemsText);
+    } catch {}
+    setDraftReady(true);
+  },[]);
+  useEffect(()=>{
+    if(!draftReady) return;
+    try {localStorage.setItem("grower-bingo:host-draft",JSON.stringify({title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText}));} catch {}
+  },[draftReady,title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText]);
+
+  async function loadBannerFile(file:File) {
+    setError("");
+    setBannerBusy(true);
+    try {
+      if(file.size>12*1024*1024 || !["image/jpeg","image/png","image/webp"].includes(file.type))
+        throw new Error("Choose a JPEG, PNG, or WebP image under 12 MB.");
+      const bitmap=await createImageBitmap(file);
+      try {
+        const canvas=document.createElement("canvas");
+        const ratio=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));
+        canvas.width=Math.max(1,Math.round(bitmap.width*ratio));
+        canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+        const context=canvas.getContext("2d");
+        if(!context) throw new Error("Image conversion is unavailable in this browser.");
+        context.fillStyle="#ffffff";
+        context.fillRect(0,0,canvas.width,canvas.height);
+        context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        const banner=[.84,.7,.55,.4].map(quality=>canvas.toDataURL("image/jpeg",quality))
+          .find(value=>value.length<=280000);
+        if(!banner) throw new Error("That banner is still too large. Try a smaller image.");
+        setBannerUpload(banner);setBannerFile(file.name);
+      } finally {bitmap.close();}
+    } catch(e) {setError(e instanceof Error?e.message:"Couldn’t read the banner.");}
+    finally {setBannerBusy(false);}
+  }
 
   function loadDefaults() {
     setItemsText(DEFAULT_ITEMS);
@@ -391,7 +435,7 @@ export default function Page() {
     return Math.max(1, Math.min(500, n));
   }
 
-  async function generateAndDownloadPdf() {
+  async function generatePack() {
     setError("");
     setInfo("");
 
@@ -413,21 +457,24 @@ export default function Page() {
           title,
           sponsorName,
           bannerImageUrl,
+          bannerUpload:bannerUpload || undefined,
+          deferPdf:true,
           sponsorLogoUrl,
           qty,
           items: poolLines,
         }),
+        signal:AbortSignal.timeout(25000),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(()=>null);
 
       if (!res.ok) {
         setError(data?.error || "Generate failed.");
         return;
       }
 
-      if (!data?.pdfBase64) {
-        setError("Generate succeeded but PDF was missing from the response.");
+      if (!data?.cardsPack?.packId || !data?.cardsPack?.cards?.length) {
+        setError("No cards came back. Please try generating again.");
         return;
       }
 
@@ -443,7 +490,7 @@ export default function Page() {
       setPack(nextPack);
 
       try {
-        window.localStorage.setItem(LAST_GENERATED_PACK_KEY, JSON.stringify(nextPack));
+        window.localStorage.setItem(LAST_GENERATED_PACK_KEY, JSON.stringify({...nextPack,pdfBase64:undefined}));
       } catch {
         // ignore
       }
@@ -481,27 +528,29 @@ export default function Page() {
         }
       }
 
-      const filename = `${safeFileName(title)}-${nextPack.requestKey}.pdf`;
-
-      setTimeout(() => {
-        try {
-          downloadBase64Pdf(filename, data.pdfBase64);
-          setInfo("PDF download triggered.");
-        } catch (e: any) {
-          setError(e?.message || "Could not trigger PDF download.");
-        }
-      }, 150);
+      setInfo(`Game ready: ${nextPack.cardsPack?.cards.length} cards. Open Caller to start or Winners to share cards.`);
     } catch (e: any) {
-      setError(e?.message || "Generate failed.");
+      setError(e?.name==="TimeoutError"?"The save took too long. Check your connection before trying again.":e?.message || "Generate failed.");
     } finally {
       setIsGenerating(false);
     }
   }
 
-  function manualDownloadPdf() {
-    if (!pack?.pdfBase64) return;
-    const filename = `${safeFileName(title)}-${pack.requestKey}.pdf`;
-    downloadBase64Pdf(filename, pack.pdfBase64);
+  async function manualDownloadPdf() {
+    if (!pack || pdfBusy) return;
+    const filename = `${safeFileName(pack.cardsPack?.title || title)}-${pack.requestKey}.pdf`;
+    setPdfBusy(true);setError("");
+    try {
+      if (pack.pdfBase64) downloadBase64Pdf(filename, pack.pdfBase64);
+      else {
+        const response=await fetch(`/api/packs/${encodeURIComponent(pack.requestKey)}/pdf`,{signal:AbortSignal.timeout(65000),cache:"no-store"});
+        if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf"))
+          throw new Error("Couldn’t prepare the PDF. Your game is saved. Try again or download individual cards.");
+        downloadBlob(filename,await response.blob());
+      }
+      setInfo("PDF download requested. Check Files or Downloads.");
+    } catch (e) {setError(e instanceof Error && e.name!=="TimeoutError"?e.message:"The PDF took too long. Your game is saved and can still be played.");}
+    finally {setPdfBusy(false);}
   }
 
   function downloadCsv() {
@@ -526,7 +575,7 @@ export default function Page() {
     const packId = pack?.cardsPack?.packId || pack?.requestKey;
     if (!packId) return;
     const url = `/winners/${encodeURIComponent(packId)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.location.assign(url);
   }
 
   function openSinglePicker() {
@@ -551,6 +600,7 @@ export default function Page() {
     setIsSingleDownloading(true);
     try {
       await downloadOneCard({
+        packId:pack?.cardsPack?.packId,
         title,
         sponsorName,
         bannerImageUrl,
@@ -636,6 +686,20 @@ export default function Page() {
       }}
     >
       <h1 style={{ marginTop: 0, fontSize: 32 }}>Grower Bingo Generator</h1>
+      <p>Create your game, open Caller to draw squares, and use Winners to share cards or check a blackout. Play is free.</p>
+      {pack?.requestKey ? <section style={{background:"#edf7ee",padding:16,borderRadius:12,marginBottom:16}}>
+        <strong>{pack.cardsPack?.title || "Last game"}</strong>
+        <p>{pack.cardsPack?.cards.length || 0} cards · Game ID: {pack.requestKey}</p>
+        <a href={`/caller?pack=${encodeURIComponent(pack.requestKey)}`}>Open Caller</a>{" · "}
+        <a href={`/winners/${encodeURIComponent(pack.requestKey)}`}>Share cards / check winners</a>{" · "}
+        <button type="button" onClick={async()=>{
+          try {
+            await navigator.clipboard.writeText(location.origin+`/caller?pack=${encodeURIComponent(pack.requestKey)}`);
+            setShareStatus("Host link copied. Share it only with your co-hosts.");
+          } catch {setShareStatus("Couldn’t copy. Open Caller and copy its address.");}
+        }}>Copy host link</button>
+        <p role="status">{shareStatus}</p>
+      </section> : <p><a href="/caller">Open an existing game by ID</a></p>}
 
       <div
         style={{
@@ -697,8 +761,11 @@ export default function Page() {
               }}
             />
             <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>
-              Weekly swap: replace <b>public/banners/current.png</b> in GitHub. Keep this value
-              unchanged.
+              Keep the default art or upload this week’s banner. An upload is saved with this game.
+              <div><label>Upload banner <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
+                const file=e.target.files?.[0];e.currentTarget.value="";if(file) void loadBannerFile(file);
+              }} /></label></div>
+              {bannerFile && <div>{bannerFile} <button type="button" onClick={()=>{setBannerFile("");setBannerUpload("");}}>Use default art</button></div>}
             </div>
           </div>
 
@@ -783,14 +850,14 @@ export default function Page() {
             />
 
             <div style={{ marginTop: 8, fontSize: 12, color: "#6b7280" }}>
-              Caller pool sync key: <b>{SHARED_POOL_KEY}</b>
+              Caller uses only the squares on the cards you generate.
             </div>
           </div>
 
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
             <button
-              onClick={generateAndDownloadPdf}
-              disabled={isGenerating}
+              onClick={generatePack}
+              disabled={isGenerating || bannerBusy}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -801,12 +868,12 @@ export default function Page() {
                 minWidth: 240,
               }}
             >
-              {isGenerating ? "Generating..." : "Generate + Download PDF"}
+              {isGenerating ? "Saving the game…" : "Generate cards"}
             </button>
 
             <button
               onClick={manualDownloadPdf}
-              disabled={!pack}
+              disabled={!pack || pdfBusy}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -816,7 +883,7 @@ export default function Page() {
                 minWidth: 180,
               }}
             >
-              Download PDF
+              {pdfBusy ? "Preparing PDF…" : "Download pack PDF"}
             </button>
 
             <button
@@ -884,7 +951,7 @@ export default function Page() {
             </button>
 
             <a
-              href="/caller"
+              href={pack?.requestKey ? `/caller?pack=${encodeURIComponent(pack.requestKey)}` : "/caller"}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -900,11 +967,11 @@ export default function Page() {
           </div>
 
           {error ? (
-            <div style={{ marginTop: 10, color: "#b91c1c", fontWeight: 600 }}>
+            <div role="alert" style={{ marginTop: 10, color: "#b91c1c", fontWeight: 600 }}>
               {error}
             </div>
           ) : null}
-          {info ? <div style={{ marginTop: 10, color: "#111827" }}>{info}</div> : null}
+          {info ? <div role="status" style={{ marginTop: 10, color: "#111827" }}>{info}</div> : null}
         </div>
       </div>
 

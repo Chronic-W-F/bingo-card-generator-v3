@@ -1,8 +1,9 @@
 // app/api/card-pdf/route.ts
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
-import path from "path";
-import { readFile } from "fs/promises";
+import { printableArtwork } from "@/lib/printArtwork";
+import { getDb } from "@/lib/firebaseAdmin";
+import { validPackId } from "@/lib/hostSession";
 
 import SingleCardPdf from "@/pdf/SingleCardPdf";
 
@@ -18,7 +19,9 @@ type Body = {
   sponsorName?: string;
   bannerImageUrl?: string; // expects "/banners/current.png"
   sponsorLogoUrl?: string;
-  card: BingoCard;
+  card?: BingoCard;
+  packId?: string;
+  cardId?: string;
 };
 
 function sanitizeFilename(name: string) {
@@ -29,60 +32,36 @@ function sanitizeFilename(name: string) {
     .slice(0, 120);
 }
 
-function toDataUri(mime: string, buf: Buffer) {
-  return `data:${mime};base64,${buf.toString("base64")}`;
-}
-
-async function loadBannerAsDataUri(bannerImageUrl?: string): Promise<string | undefined> {
-  // locked default if caller passes blank
-  const url = bannerImageUrl && bannerImageUrl.trim() ? bannerImageUrl.trim() : "/banners/current.png";
-
-  // We only guarantee local banners in /public
-  if (url.startsWith("/")) {
-    const abs = path.join(process.cwd(), "public", url.replace(/^\//, ""));
-    try {
-      const buf = await readFile(abs);
-      const lower = url.toLowerCase();
-      const mime =
-        lower.endsWith(".png")
-          ? "image/png"
-          : lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-          ? "image/jpeg"
-          : lower.endsWith(".webp")
-          ? "image/webp"
-          : "application/octet-stream";
-      return toDataUri(mime, buf);
-    } catch {
-      return undefined;
-    }
-  }
-
-  // If you ever pass a full https URL, you can return it here
-  // (data-uri is still more reliable in react-pdf)
-  return url;
-}
-
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as Body;
 
-    if (!body?.card?.id || !Array.isArray(body.card.grid)) {
+    if (validPackId(body.packId) && typeof body.cardId === "string") {
+      const saved = (await getDb().collection("bingoPacks").doc(body.packId).get()).data();
+      const entry = saved?.cards?.find((c: {id: string}) => c.id === body.cardId);
+      if (!entry) return Response.json({error:"Card not found."},{status:404});
+      const grid=Array.from({length:entry.size},(_,i)=>entry.gridFlat.slice(i*entry.size,(i+1)*entry.size));
+      Object.assign(body,{card:{id:entry.id,grid},title:saved?.title,sponsorName:saved?.sponsorName,
+        bannerImageUrl:saved?.bannerImageUrl,sponsorLogoUrl:saved?.sponsorLogoUrl});
+    }
+    if (!body?.card?.id || !Array.isArray(body.card.grid) || body.card.grid.length > 5 ||
+      body.card.grid.some(row=>!Array.isArray(row)||row.length>5||row.some(cell=>typeof cell!=="string"||cell.length>1000))) {
       return Response.json({ error: "Missing or invalid card payload" }, { status: 400 });
     }
 
-    const bannerDataUri = await loadBannerAsDataUri(body.bannerImageUrl);
+    const bannerDataUri = await printableArtwork(body.bannerImageUrl || "/banners/current.png");
 
     const doc = React.createElement(SingleCardPdf as any, {
       title: body.title || "Bingo Card",
       sponsorName: body.sponsorName || "",
       bannerImageUrl: bannerDataUri || "",
-      sponsorLogoUrl: body.sponsorLogoUrl || "",
+      sponsorLogoUrl: await printableArtwork(body.sponsorLogoUrl) || "",
       card: body.card,
     });
 
     const buffer = await renderToBuffer(doc);
 
-    const filename = `${sanitizeFilename(body.title || "bingo-card")}-${body.card.id}.pdf`;
+    const filename = `${sanitizeFilename(body.title || "bingo-card")}-${sanitizeFilename(body.card.id)}.pdf`;
 
     return new Response(new Uint8Array(buffer), {
       status: 200,
@@ -93,6 +72,7 @@ export async function POST(req: Request) {
       },
     });
   } catch (err: any) {
-    return Response.json({ error: err?.message || "card-pdf failed" }, { status: 500 });
+    console.error("Single-card PDF failed",err?.code || err?.name);
+    return Response.json({error:"Couldn’t create the card PDF. Try again."},{status:500});
   }
 }

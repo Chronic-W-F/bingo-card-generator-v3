@@ -10,7 +10,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: "sans-serif" }}>
+      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif" }}>
+        <style>{'*,*::before,*::after{box-sizing:border-box}button{max-width:100%}input,textarea{max-width:100%}button:disabled{cursor:not-allowed;opacity:.65}'}</style>
         {children}
       </body>
     </html>

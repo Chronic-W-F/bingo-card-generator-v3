@@ -27,6 +27,7 @@ function downloadBlob(filename: string, blob: Blob) {
 }
 
 export async function downloadSingleCardPdf(payload: {
+  packId?: string;
   title?: string;
   sponsorName?: string;
   bannerImageUrl?: string;
@@ -36,7 +37,8 @@ export async function downloadSingleCardPdf(payload: {
   const res = await fetch("/api/card-pdf", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(payload.packId?{packId:payload.packId,cardId:payload.card.id}:payload),
+    signal:AbortSignal.timeout(35000),
   });
 
   if (!res.ok) {

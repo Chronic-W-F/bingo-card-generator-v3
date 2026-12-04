@@ -3,6 +3,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 
+import {readProgress,validPackId,type CallerState} from "@/lib/hostSession";
+
 const POOL_KEY = "grower-bingo:pool:v1";
 const CALLER_STATE_KEY = "grower-bingo:callerState:v1";
 const LAST_PACK_KEY = "grower-bingo:lastPackId:v1";
@@ -41,15 +43,6 @@ function shuffle<T>(arr: T[]) {
   return a;
 }
 
-type CallerState = {
-  packId: string;
-  savedAt: number | null;
-  pool: string[];
-  remaining: string[];
-  called: string[];
-  lastBatch: string[];
-};
-
 function safeJsonParse<T>(raw: string | null): T | null {
   if (!raw) return null;
   try {
@@ -64,8 +57,9 @@ function saveCallerStateEverywhere(state: CallerState) {
     window.localStorage.setItem(CALLER_STATE_KEY, JSON.stringify(state));
     window.localStorage.setItem(packCallerKey(state.packId), JSON.stringify(state));
     window.localStorage.setItem(LAST_PACK_KEY, state.packId);
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -79,17 +73,24 @@ function formatSavedAt(ts: number | null) {
 }
 
 function resolveBestPackId(): string {
+  const explicit = new URLSearchParams(window.location.search).get("pack");
+  if (explicit !== null) return validPackId(explicit) ? explicit : "";
   const lp = window.localStorage.getItem(LAST_PACK_KEY) || "";
 
   // Prefer the last generated pack (fixes "stuck packId" after regenerating)
   const restored = safeJsonParse<any>(window.localStorage.getItem(LAST_GENERATED_PACK_KEY));
   const restoredPackId = restored?.cardsPack?.packId || restored?.requestKey || "";
 
-  return restoredPackId || lp || "pack_unknown";
+  return validPackId(lp) ? lp : validPackId(restoredPackId) ? restoredPackId : "";
 }
 
 export default function CallerPage() {
   const [packId, setPackId] = useState<string>("");
+  const [opening, setOpening] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [packInput,setPackInput] = useState("");
+  const [gameTitle,setGameTitle] = useState("");
+
 
   // Let mobile type freely; clamp only when drawing / blur.
   const [drawCountInput, setDrawCountInput] = useState<string>("10");
@@ -118,53 +119,54 @@ export default function CallerPage() {
     return Math.max(1, Math.min(50, raw));
   }, [drawCountInput]);
 
-  // initial load
+  function applyProgress(state: CallerState) {
+    setPoolText(state.pool.join("\n"));
+    setPoolItems(state.pool);
+    setRemaining(state.remaining);
+    setCalled(state.called);
+    setLastBatch(state.lastBatch);
+    setLastSavedAt(state.savedAt);
+  }
+
   useEffect(() => {
-    const resolvedPackId = resolveBestPackId();
-    setPackId(resolvedPackId);
-
-    // Load pool
-    const rawPool = window.localStorage.getItem(POOL_KEY) || "";
-    const normalized = uniqCaseSensitive(normalizeLines(rawPool));
-    setPoolText(normalized.join("\n"));
-    setPoolItems(normalized);
-
-    // Load caller state (prefer per-pack)
-    const byPack = safeJsonParse<CallerState>(
-      window.localStorage.getItem(packCallerKey(resolvedPackId))
-    );
-    const global = safeJsonParse<CallerState>(
-      window.localStorage.getItem(CALLER_STATE_KEY)
-    );
-
-    const state =
-      (byPack && byPack.packId === resolvedPackId ? byPack : null) ||
-      (global && global.packId === resolvedPackId ? global : null);
-
-    if (state) {
-      setRemaining(state.remaining || []);
-      setCalled(state.called || []);
-      setLastBatch(state.lastBatch || []);
-      setLastSavedAt(state.savedAt ?? null);
-      setStatusMsg(`Loaded caller state for pack ${resolvedPackId}.`);
-      return;
+    let cancelled = false;
+    setOpening(true);
+    setError("");
+    async function openGame() {
+      const id = resolveBestPackId();
+      setPackId(id);
+      if (!id) return;
+      const cached = safeJsonParse<{title?:string;usedItems?:string[]}>(localStorage.getItem(`grower-bingo:pack:${id}`));
+      const state = readProgress(localStorage.getItem(packCallerKey(id)) || "",id)
+        || readProgress(localStorage.getItem(CALLER_STATE_KEY) || "",id);
+      if (state) {
+        applyProgress(state);
+        setGameTitle(cached?.title || "");
+        setStatusMsg("Resumed this game’s calls on this browser.");
+        return;
+      }
+      let data = cached;
+      if (!data?.usedItems?.length) {
+        const res = await fetch(`/api/packs/${encodeURIComponent(id)}?view=caller`,{
+          cache:"no-store",signal:AbortSignal.timeout(12000),
+        });
+        if (!res.ok) throw new Error(res.status===404 ? "Game not found. Check the game ID." : "Could not open the game. Please retry.");
+        data=(await res.json()).pack;
+      }
+      if (cancelled) return;
+      const pool = uniqCaseSensitive((data?.usedItems || []).filter(item => typeof item === "string" && item.trim()));
+      if (pool.length < 24) throw new Error("This game doesn’t have enough squares to call.");
+      setGameTitle(data?.title || "");
+      applyProgress({packId:id,savedAt:null,pool,remaining:shuffle(pool),called:[],lastBatch:[]});
+      setStatusMsg("Game ready. Calls will be saved in this browser.");
     }
+    openGame().catch(e => {
+      if (!cancelled) setError(e.name==="TimeoutError" ? "The game took too long to load. Please retry." : e.message);
+    }).finally(() => { if (!cancelled) setOpening(false); });
+    return () => {cancelled=true;};
+  }, [retry]);
 
-    // No state yet: initialize
-    const initRemaining = shuffle(normalized);
-    setRemaining(initRemaining);
-    setCalled([]);
-    setLastBatch([]);
-    setLastSavedAt(null);
-    setStatusMsg(`Loaded pool from ${POOL_KEY}. Shuffled and ready.`);
-  }, []);
-
-  // keep poolItems synced with text
-  useEffect(() => {
-    const normalized = uniqCaseSensitive(normalizeLines(poolText));
-    setPoolItems(normalized);
-  }, [poolText]);
-
+  // Keep edits separate from the active deck until the host saves and reshuffles.
   function persistPoolOnly(items: string[]) {
     try {
       window.localStorage.setItem(POOL_KEY, items.join("\n"));
@@ -173,22 +175,50 @@ export default function CallerPage() {
     }
   }
 
-  function ensurePackId() {
-    const resolved = resolveBestPackId();
-    setPackId(resolved);
-    return resolved;
+  function saveProgress(state: CallerState, success: string) {
+    if (saveCallerStateEverywhere(state)) setStatusMsg(success);
+    else {
+      setLastSavedAt(null);
+      setStatusMsg("This browser couldn’t save your progress. Download a backup before leaving.");
+    }
+  }
+
+  function exportProgress() {
+    const state:CallerState={packId,pool:poolItems,remaining,called,lastBatch,savedAt:Date.now()};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:"application/json"}));
+    const link=document.createElement("a");
+    link.href=url;
+    link.download=`bingo-progress-${packId}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }
+
+  async function importProgress(file:File) {
+    if (file.size>2*1024*1024) {setError("Choose a bingo progress backup smaller than 2 MB.");return;}
+    try {
+      const state=readProgress(await file.text(),packId);
+      if (!state) {setError("This isn’t a valid progress backup for the game you opened.");return;}
+      if (called.length && !window.confirm("Replace the calls currently saved on this device?")) return;
+      setError("");
+      const next={...state,savedAt:Date.now()};
+      applyProgress(next);
+      saveProgress(next,"Game progress restored.");
+    } catch {setError("Couldn’t read that backup. Try the downloaded JSON file.");}
   }
 
   function handleSavePoolAndReshuffle() {
     setError("");
+    if (called.length && !window.confirm("Clear all calls and reshuffle this game?")) return;
     const normalized = uniqCaseSensitive(normalizeLines(poolText));
 
-    if (normalized.length < 24) {
-      setError("Pool too small. Need at least 24 unique items.");
+    if (normalized.length !== poolItems.length || normalized.some(item => !poolItems.includes(item))) {
+      setError("The caller pool is locked to the squares actually printed on this pack. Create a new pack to change them.");
       return;
     }
 
-    const thisPackId = ensurePackId();
+    const thisPackId = packId;
     const shuffled = shuffle(normalized);
 
     persistPoolOnly(normalized);
@@ -208,17 +238,13 @@ export default function CallerPage() {
     setLastBatch([]);
     setLastSavedAt(nextState.savedAt);
 
-    saveCallerStateEverywhere(nextState);
-
-    setStatusMsg(
-      `Saved pool and reshuffled. Saved caller state for pack ${thisPackId}. (${normalized.length} items)`
-    );
+    saveProgress(nextState,"Caller pool saved and reshuffled.");
   }
 
   function openConfirmNextDraw() {
     setError("");
 
-    const thisPackId = ensurePackId();
+    const thisPackId = packId;
 
     if (poolItems.length < 24) {
       setError("Pool too small. Need at least 24 unique items.");
@@ -242,7 +268,7 @@ export default function CallerPage() {
     setConfirmOpen(false);
     setError("");
 
-    const thisPackId = ensurePackId();
+    const thisPackId = packId;
 
     const count = Math.min(drawCount, remaining.length);
     const batch = remaining.slice(0, count);
@@ -263,16 +289,14 @@ export default function CallerPage() {
     };
 
     setLastSavedAt(nextState.savedAt);
-    saveCallerStateEverywhere(nextState);
-
-    setStatusMsg(`Drew ${count}. Saved caller state for pack ${thisPackId}.`);
+    saveProgress(nextState,`Drew ${count}. Progress saved on this browser.`);
   }
 
   function undoLastBatch() {
     setError("");
     if (!lastBatch.length) return;
 
-    const thisPackId = ensurePackId();
+    const thisPackId = packId;
 
     const nextCalled = called.slice(0, Math.max(0, called.length - lastBatch.length));
     const nextRemaining = [...lastBatch, ...remaining];
@@ -291,20 +315,20 @@ export default function CallerPage() {
     };
 
     setLastSavedAt(nextState.savedAt);
-    saveCallerStateEverywhere(nextState);
-    setStatusMsg("Undid last batch. Saved.");
+    saveProgress(nextState,"Undid the last batch.");
   }
 
   function resetGame() {
     setError("");
 
-    const thisPackId = ensurePackId();
+    const thisPackId = packId;
 
     if (poolItems.length < 24) {
       setError("Pool too small. Need at least 24 unique items.");
       return;
     }
 
+    if (called.length && !window.confirm("Clear all calls and reshuffle this game?")) return;
     const reshuffled = shuffle(poolItems);
 
     const nextState: CallerState = {
@@ -321,8 +345,7 @@ export default function CallerPage() {
     setLastBatch([]);
     setLastSavedAt(nextState.savedAt);
 
-    saveCallerStateEverywhere(nextState);
-    setStatusMsg(`Game reset and reshuffled. Saved for pack ${thisPackId}.`);
+    saveProgress(nextState,"Game reset and reshuffled.");
   }
 
   // Clamp only on blur (mobile-friendly)
@@ -336,7 +359,22 @@ export default function CallerPage() {
     setDrawCountInput(String(clamped));
   }
 
-  const winnersHref = packId ? `/winners/${encodeURIComponent(packId)}` : "/winners";
+  const winnersHref = `/winners/${encodeURIComponent(packId)}`;
+  if (opening || !packId || !poolItems.length) return (
+    <main style={{maxWidth:700,margin:"2rem auto",padding:16,fontFamily:"system-ui"}}>
+      <h1>Bingo Caller</h1>
+      <a href="/?nosplash=1">Back to Generator</a>
+      {opening ? <p role="status">Opening game…</p> : <>
+        <p>{error || "Create a card pack first, or enter the ID of an existing game to open it."}</p>
+        {error && packId && <button onClick={()=>setRetry(n=>n+1)}>Retry game</button>}
+        <form action="/caller">
+          <label htmlFor="open-pack">Game ID</label>{" "}
+          <input id="open-pack" name="pack" value={packInput} onChange={e=>setPackInput(e.target.value.trim())} placeholder="pack_…" required />{" "}
+          <button type="submit">Open game</button>
+        </form>
+      </>}
+    </main>
+  );
 
   return (
     <div
@@ -359,7 +397,7 @@ export default function CallerPage() {
         <h1 style={{ margin: 0, fontSize: 40 }}>Caller</h1>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
           <a
-            href="/"
+            href="/?nosplash=1"
             style={{
               padding: "10px 14px",
               borderRadius: 10,
@@ -391,8 +429,8 @@ export default function CallerPage() {
       </div>
 
       <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 12 }}>
-        Pool key: <b>{POOL_KEY}</b> | Caller state: <b>{CALLER_STATE_KEY}</b> | Active packId:{" "}
-        <b>{packId || "None"}</b>
+        {gameTitle && <strong>{gameTitle} · </strong>}Game ID: <b>{packId}</b>
+        <div>Share player card links from Winners. This is the host screen.</div>
       </div>
 
       <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
@@ -423,6 +461,7 @@ export default function CallerPage() {
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <button
               onClick={openConfirmNextDraw}
+              disabled={!remaining.length}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -468,7 +507,15 @@ export default function CallerPage() {
           </div>
 
           <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>
-            Last saved: <b>{formatSavedAt(lastSavedAt)}</b>
+            Last saved on this browser: <b>{formatSavedAt(lastSavedAt)}</b>
+            <details style={{marginTop:8}}>
+              <summary>Move this game to another device</summary>
+              <p>Download the progress file. On the other device, open this same Caller link and import the file.</p>
+              <button type="button" onClick={exportProgress}>Download progress</button>{" "}
+              <label>Import progress <input type="file" accept=".json,application/json" onChange={e=>{
+                const file=e.target.files?.[0];e.currentTarget.value="";if(file) void importProgress(file);
+              }} /></label>
+            </details>
           </div>
 
           <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 14 }}>
@@ -478,7 +525,7 @@ export default function CallerPage() {
                   Caller pool (one per line). Items: {uniqueCount}
                 </div>
                 <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-                  This saves to localStorage on this device.
+                  The active draw deck only changes when you save and reshuffle.
                 </div>
               </div>
 

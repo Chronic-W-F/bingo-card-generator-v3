@@ -1,8 +1,9 @@
 // app/card/[packId]/[cardId]/page.tsx
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { getIconForLabel } from "@/lib/iconMap";
+import React, { use,useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { getCompactIcon } from "@/lib/compactIcons";
 
 type BingoCard = {
   id: string;
@@ -16,6 +17,7 @@ type CardsPack = {
   sponsorName?: string;
   bannerImageUrl?: string;
   sponsorLogoUrl?: string;
+  hasCustomBanner?: boolean;
   cards: BingoCard[];
 };
 
@@ -32,27 +34,27 @@ function packStorageKey(packId: string) {
   return `grower-bingo:pack:${packId}`;
 }
 
-function loadPackFromLocalStorage(packId: string): CardsPack | null {
-  return safeJsonParse<CardsPack>(window.localStorage.getItem(packStorageKey(packId)));
+function loadPackFromLocalStorage(packId: string, cardId: string): CardsPack | null {
+  try {
+    const read = (key: string) => safeJsonParse<CardsPack>(window.localStorage.getItem(key));
+    const card = read(`grower-bingo:card:${packId}:${cardId}`);
+    if (card?.cards?.some(c => c.id === cardId)) return card;
+    const pack = read(packStorageKey(packId));
+    return pack?.cards?.some(c => c.id === cardId) && !(pack.hasCustomBanner && !pack.bannerImageUrl) ? pack : null;
+  } catch { return null; }
 }
 
-function savePackToLocalStorage(packId: string, pack: CardsPack) {
-  try {
-    window.localStorage.setItem(packStorageKey(packId), JSON.stringify(pack));
-  } catch {}
-}
-
-async function fetchPackFromApi(packId: string): Promise<CardsPack | null> {
-  try {
-    const res = await fetch(`/api/packs/${encodeURIComponent(packId)}`, {
-      cache: "no-store",
-    });
-    const data = await res.json();
-    if (!data?.ok || !data?.pack) return null;
-    return data.pack as CardsPack;
-  } catch {
-    return null;
-  }
+async function fetchPackFromApi(packId: string, cardId: string): Promise<CardsPack> {
+  const res = await fetch(`/api/packs/${encodeURIComponent(packId)}?card=${encodeURIComponent(cardId)}`, {
+    cache: "no-store", signal: AbortSignal.timeout(12000),
+  });
+  if (res.status === 404) throw new Error("This card wasn’t found. Check the link with your host.");
+  if (!res.ok) throw new Error("Could not load this card.");
+  const {pack} = await res.json();
+  const card = pack?.cards?.find((c: BingoCard) => c.id === cardId);
+  if (!card) throw new Error("This card wasn’t found. Check the link with your host.");
+  // Keep only this card. Never replace the host’s cached full pack.
+  return {...pack, cards:[card]};
 }
 
 function marksKey(packId: string, cardId: string) {
@@ -83,14 +85,16 @@ function cellKey(r: number, c: number) {
 export default function CardPage({
   params,
 }: {
-  params: { packId: string; cardId: string };
+  params: Promise<{ packId: string; cardId: string }>;
 }) {
-  const packId = String(params.packId || "").trim();
-  const cardId = String(params.cardId || "").trim();
+  const route=use(params);
+  const packId=route.packId.trim();
+  const cardId=route.cardId.trim();
 
   const [pack, setPack] = useState<CardsPack | null>(null);
   const [card, setCard] = useState<BingoCard | null>(null);
   const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState("");
   const [marks, setMarks] = useState<Record<string, boolean>>({});
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -113,47 +117,31 @@ export default function CardPage({
         return;
       }
 
-      const local = loadPackFromLocalStorage(packId);
+      const local = loadPackFromLocalStorage(packId, cardId);
       if (local) {
-        const found = local.cards.find((c) => c.id === cardId) || null;
-        if (!cancelled) {
-          setPack(local);
-          setCard(found);
-        }
-      }
-
-      const remote = await fetchPackFromApi(packId);
-      if (cancelled) return;
-
-      if (!remote) {
-        setError("Could not load this pack.");
-        setPack(null);
-        setCard(null);
+        setPack(local);
+        setCard(local.cards.find(c => c.id === cardId)!);
         setLoading(false);
         return;
       }
-
-      savePackToLocalStorage(packId, remote);
-
-      const found = remote.cards.find((c) => c.id === cardId) || null;
-      if (!found) {
-        setError("Card not found in this pack.");
+      try {
+        const remote = await fetchPackFromApi(packId, cardId);
+        if (cancelled) return;
+        try { localStorage.setItem(`grower-bingo:card:${packId}:${cardId}`, JSON.stringify(remote)); } catch {}
         setPack(remote);
-        setCard(null);
-        setLoading(false);
-        return;
+        setCard(remote.cards[0]);
+      } catch (error) {
+        if (!cancelled) setError(error instanceof Error && error.name === "Error" ? error.message : "The card took too long to load. Check your connection and retry.");
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      setPack(remote);
-      setCard(found);
-      setLoading(false);
     }
 
     run();
     return () => {
       cancelled = true;
     };
-  }, [packId, cardId]);
+  }, [packId, cardId, retry]);
 
   const title = pack?.title || "Harvest Heroes Bingo";
   const sponsorName = pack?.sponsorName || "Joe’s Grows";
@@ -190,7 +178,7 @@ export default function CardPage({
 
   if (loading) return <div style={{ padding: 16 }}>Loading card…</div>;
   if (error || !pack || !card)
-    return <div style={{ padding: 16 }}>{error || "Error loading card."}</div>;
+    return <div style={{padding:16}}><p role="alert">{error || "Error loading card."}</p><button type="button" onClick={() => setRetry(n => n + 1)}>Retry card</button></div>;
 
   return (
     <div
@@ -218,7 +206,13 @@ export default function CardPage({
               background: "rgba(0,0,0,0.35)",
             }}
           >
-            <img
+            {bannerUrl.startsWith("/banners/") ? <Image
+              src={bannerUrl}
+              alt="Weekly banner"
+              fill
+              sizes="(max-width: 720px) 94vw, 680px"
+              style={{objectFit:"contain"}}
+            /> : <img
               src={bannerUrl}
               alt="Weekly banner"
               style={{
@@ -230,7 +224,7 @@ export default function CardPage({
                 objectPosition: "center",
                 display: "block",
               }}
-            />
+            />}
           </div>
         </div>
 
@@ -282,7 +276,7 @@ export default function CardPage({
                 const marked = isMarked(r, c);
                 const isCenter = r === center && c === center;
 
-                const iconSrc = !isCenter ? getIconForLabel(label) : undefined;
+                const iconSrc = !isCenter ? getCompactIcon(label) : undefined;
 
                 return (
                   <button
@@ -316,6 +310,7 @@ export default function CardPage({
                     {iconSrc ? (
                       <img
                         src={iconSrc}
+                        decoding="async"
                         alt=""
                         aria-hidden="true"
                         style={{

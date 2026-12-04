@@ -1,42 +1,10 @@
 // app/api/packs/[packId]/route.ts
 import { NextResponse } from "next/server";
-import admin from "firebase-admin";
+import {getDb} from "@/lib/firebaseAdmin";
+import {validPackId} from "@/lib/hostSession";
 
 // Force Node runtime (firebase-admin)
 export const runtime = "nodejs";
-
-function safeJsonParse(raw: string | undefined) {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function getAdminApp() {
-  if (admin.apps.length) return admin.app();
-
-  const credsRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  const credsJson = safeJsonParse(credsRaw);
-
-  if (!credsJson) {
-    throw new Error("Missing FIREBASE_SERVICE_ACCOUNT_JSON env var.");
-  }
-
-  const projectId =
-    process.env.FIREBASE_PROJECT_ID ||
-    credsJson.projectId ||
-    credsJson.project_id ||
-    undefined;
-
-  admin.initializeApp({
-    credential: admin.credential.cert(credsJson),
-    ...(projectId ? { projectId } : {}),
-  });
-
-  return admin.app();
-}
 
 type FirestoreCard = {
   id: string;
@@ -54,19 +22,21 @@ function unflattenGrid(size: number, flat: string[]) {
 
 export async function GET(
   _req: Request,
-  { params }: { params: { packId: string } }
+  { params }: { params: Promise<{ packId: string }> }
 ) {
   try {
-    const packId = String(params.packId || "").trim();
-    if (!packId) {
+    const selection = new URL(_req.url).searchParams;
+    const cardId = selection.get("card");
+    const caller = selection.get("view") === "caller";
+    const packId = String((await params).packId || "").trim();
+    if (!validPackId(packId)) {
       return NextResponse.json(
-        { ok: false, error: "Missing packId." },
-        { status: 400 }
+        { ok: false, error: "Game not found." },
+        { status: 404 }
       );
     }
 
-    const app = getAdminApp();
-    const db = admin.firestore(app);
+    const db = getDb();
 
     const snap = await db.collection("bingoPacks").doc(packId).get();
     if (!snap.exists) {
@@ -79,7 +49,15 @@ export async function GET(
     const data = snap.data() as any;
 
     const cards: FirestoreCard[] = Array.isArray(data.cards) ? data.cards : [];
-    const cardsExpanded = cards.map((c) => ({
+    const requestedCards = cardId ? cards.filter(c => String(c.id) === cardId) : cards;
+    if (cardId && !requestedCards.length) {
+      return NextResponse.json({ok:false,error:"Card not found in this game."},{status:404});
+    }
+    const usedItems = Array.isArray(data.usedItems) && data.usedItems.length
+      ? data.usedItems.filter((item: unknown) => typeof item === "string")
+      : [...new Set(cards.flatMap(card => card.gridFlat.filter((_, index) =>
+          !(card.size % 2 === 1 && index === Math.floor(card.size * card.size / 2)))))];
+    const cardsExpanded = (caller ? [] : requestedCards).map((c) => ({
       id: String(c.id || ""),
       grid: unflattenGrid(Number(c.size || 5), Array.isArray(c.gridFlat) ? c.gridFlat : []),
     }));
@@ -94,15 +72,17 @@ export async function GET(
         sponsorName: data.sponsorName || "",
 
         // ✅ NEW: so shared digital cards match PDF styling
-        bannerImageUrl: data.bannerImageUrl || "/banners/current.png",
+        bannerImageUrl: caller ? undefined : data.bannerImageUrl || "/banners/current.png",
         sponsorLogoUrl: data.sponsorLogoUrl || "",
 
         cards: cardsExpanded,
+        ...(cardId ? {} : {usedItems}),
       },
     });
   } catch (e: any) {
+    console.error("Pack read failed",e?.code || e?.name);
     return NextResponse.json(
-      { ok: false, error: e?.message || "Failed." },
+      { ok: false, error: "Couldn’t load this game. Try again." },
       { status: 500 }
     );
   }

@@ -1,7 +1,7 @@
 // app/winners/[packId]/page.tsx
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { use,useEffect, useMemo, useState } from "react";
 
 const CALLER_STATE_KEY = "grower-bingo:callerState:v1";
 const LAST_PACK_KEY = "grower-bingo:lastPackId:v1";
@@ -89,7 +89,7 @@ function savePackToLocalStorage(packId: string, pack: CardsPack) {
 async function fetchPackFromApi(packId: string): Promise<CardsPack | null> {
   try {
     const res = await fetch(`/api/packs/${encodeURIComponent(packId)}`, {
-      cache: "no-store",
+      cache: "no-store",signal:AbortSignal.timeout(12000),
     });
     const data = await res.json();
     if (!data?.ok || !data?.pack) return null;
@@ -179,6 +179,7 @@ async function downloadSingleCardPdf(packId: string, cardId: string) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ packId, cardId }),
+    signal:AbortSignal.timeout(35000),
   });
 
   if (!res.ok) {
@@ -194,12 +195,15 @@ async function downloadSingleCardPdf(packId: string, cardId: string) {
 export default function WinnersPage({
   params,
 }: {
-  params: { packId: string };
+  params: Promise<{ packId: string }>;
 }) {
+  const route=use(params);
   const [origin, setOrigin] = useState<string>("");
   const [packId, setPackId] = useState<string>("");
   const [pack, setPack] = useState<CardsPack | null>(null);
 
+  const [loading,setLoading]=useState(true);
+  const [retry,setRetry]=useState(0);
   const [callerState, setCallerState] = useState<CallerState | null>(null);
 
   // copy box state
@@ -224,22 +228,20 @@ export default function WinnersPage({
 
   // load pack + caller state
   useEffect(() => {
-    const pId = String(params.packId || "").trim() || resolveBestPackId();
+    const pId = String(route.packId || "").trim() || resolveBestPackId();
     setPackId(pId);
 
-    const byPack = safeJsonParse<CallerState>(
-      window.localStorage.getItem(packCallerKey(pId))
-    );
-    const global = safeJsonParse<CallerState>(
-      window.localStorage.getItem(CALLER_STATE_KEY)
-    );
-
-    const state =
-      (byPack && byPack.packId === pId ? byPack : null) ||
-      (global && global.packId === pId ? global : null) ||
-      null;
-
-    setCallerState(state);
+    setLoading(true);
+    let active=true;
+    function syncCalls() {
+      const byPack=safeJsonParse<CallerState>(localStorage.getItem(packCallerKey(pId)));
+      const global=safeJsonParse<CallerState>(localStorage.getItem(CALLER_STATE_KEY));
+      setCallerState(byPack?.packId===pId?byPack:global?.packId===pId?global:null);
+    }
+    syncCalls();
+    window.addEventListener("storage",syncCalls);
+    window.addEventListener("focus",syncCalls);
+    const stop=()=>{active=false;window.removeEventListener("storage",syncCalls);window.removeEventListener("focus",syncCalls);};
 
     // Pack: try localStorage first, then API fallback
     const local = loadPackFromLocalStorage(pId);
@@ -249,11 +251,13 @@ export default function WinnersPage({
       const next: Record<string, Assignment> = {};
       for (const c of local.cards || []) next[c.id] = loadAssignment(pId, c.id);
       setAssignments(next);
-      return;
+      setLoading(false);
+      return stop;
     }
 
     (async () => {
       const remote = await fetchPackFromApi(pId);
+      if (!active) return;
       if (remote) {
         setPack(remote);
         savePackToLocalStorage(pId, remote);
@@ -266,8 +270,10 @@ export default function WinnersPage({
         setPack(null);
         setAssignments({});
       }
+      setLoading(false);
     })();
-  }, [params.packId]);
+    return stop;
+  }, [route.packId,retry]);
 
   const title = pack?.title || "Harvest Heroes Bingo";
   const sponsorName = pack?.sponsorName || "Joe’s Grows";
@@ -330,6 +336,13 @@ export default function WinnersPage({
     });
   }
 
+  if (!pack) return <main style={{padding:20,fontFamily:"system-ui"}}>
+    <h1>Winners</h1>
+    <p role="status">{loading ? "Loading the game…" : "Couldn’t load this game. Check the link or try again."}</p>
+    {!loading && <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry game</button>}{" "}
+    <a href="/?nosplash=1">Back to Generator</a>
+  </main>;
+
   return (
     <div
       style={{
@@ -351,8 +364,8 @@ export default function WinnersPage({
         <div>
           <h1 style={{ marginTop: 0, marginBottom: 8 }}>Winners</h1>
           <div style={{ color: "#6b7280", fontSize: 13 }}>
-            PackId: <b>{packId}</b> | Caller state:{" "}
-            <b>{callerState ? "Loaded" : "Not found"}</b> | Saved:{" "}
+            Game ID: <b>{packId}</b> | Calls:{" "}
+            <b>{callerState ? "Loaded on this browser" : "None saved on this browser"}</b> | Saved:{" "}
             <b>{formatSavedAt(savedAt)}</b> | Called: <b>{called.length}</b> |
             Remaining: <b>{remaining.length}</b>
           </div>
@@ -367,7 +380,7 @@ export default function WinnersPage({
           }}
         >
           <a
-            href="/caller"
+            href={`/caller?pack=${encodeURIComponent(packId)}`}
             style={{
               padding: "10px 14px",
               borderRadius: 10,
@@ -381,7 +394,7 @@ export default function WinnersPage({
             Back to Caller
           </a>
           <a
-            href="/"
+            href="/?nosplash=1"
             style={{
               padding: "10px 14px",
               borderRadius: 10,

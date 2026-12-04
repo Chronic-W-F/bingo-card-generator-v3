@@ -19,10 +19,15 @@ function getServiceAccount() {
 export function getAdminApp() {
   if (admin.apps.length) return admin.app();
 
+  if (process.env.FIRESTORE_EMULATOR_HOST?.startsWith("127.0.0.1:") &&
+      process.env.FIREBASE_PROJECT_ID === "demo-bingo") {
+    return admin.initializeApp({projectId:"demo-bingo"});
+  }
   const serviceAccount = getServiceAccount();
 
   return admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
+    projectId: process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id,
   });
 }
 

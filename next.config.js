@@ -4,6 +4,11 @@ const withPWA = require("next-pwa")({
   dest: "public",
   register: true,
   skipWaiting: true,
+  publicExcludes: ["!bingo-icons/**/*", "!banners/**/*"],
+  runtimeCaching: [
+    { urlPattern: ({sameOrigin,url}) => sameOrigin && url.pathname.startsWith("/api/"),handler:"NetworkOnly" },
+    ...require("next-pwa/cache"),
+  ],
   disable: process.env.NODE_ENV === "development",
 });
 

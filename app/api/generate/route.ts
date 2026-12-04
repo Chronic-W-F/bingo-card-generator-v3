@@ -1,13 +1,12 @@
 // app/api/generate/route.ts
 import { NextResponse } from "next/server";
-import admin from "firebase-admin";
+import {getDb} from "@/lib/firebaseAdmin";
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
-import path from "path";
-import { readFile } from "fs/promises";
+import { printableArtwork,validBannerUpload } from "@/lib/printArtwork";
 
 import BingoPackPdf from "@/pdf/BingoPackPdf";
-import { createBingoPack } from "@/lib/bingo";
+import { CENTER_LABEL,createBingoPack } from "@/lib/bingo";
 
 // Force Node runtime (we use fs + firebase-admin)
 export const runtime = "nodejs";
@@ -20,16 +19,9 @@ type ReqBody = {
   qty?: number;
   quantity?: number; // allow old/new client shapes
   items?: string[];
+  deferPdf?: boolean;
+  bannerUpload?: string;
 };
-
-function safeJsonParse(raw: string | undefined) {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
 
 function normalizeItems(items: unknown): string[] {
   if (!Array.isArray(items)) return [];
@@ -51,70 +43,6 @@ function clampQty(n: unknown) {
   const v = Number.parseInt(String(n ?? ""), 10);
   if (!Number.isFinite(v)) return 25;
   return Math.max(1, Math.min(500, v));
-}
-
-function toDataUri(mime: string, buf: Buffer) {
-  return `data:${mime};base64,${buf.toString("base64")}`;
-}
-
-async function loadBannerAsDataUri(
-  bannerImageUrl?: string
-): Promise<string | undefined> {
-  if (!bannerImageUrl) return undefined;
-
-  // We "guarantee" local banners in /public (your locked default)
-  // Example: "/banners/current.png"
-  if (bannerImageUrl.startsWith("/")) {
-    const abs = path.join(
-      process.cwd(),
-      "public",
-      bannerImageUrl.replace(/^\//, "")
-    );
-    try {
-      const buf = await readFile(abs);
-      const lower = bannerImageUrl.toLowerCase();
-      const mime = lower.endsWith(".png")
-        ? "image/png"
-        : lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-        ? "image/jpeg"
-        : lower.endsWith(".webp")
-        ? "image/webp"
-        : "application/octet-stream";
-
-      return toDataUri(mime, buf);
-    } catch {
-      // If file is missing, just skip the banner (better than failing)
-      return undefined;
-    }
-  }
-
-  // If you ever pass a full https URL, let react-pdf fetch it (works sometimes),
-  // but data-uri is most reliable. You can upgrade later if needed.
-  return bannerImageUrl;
-}
-
-function getAdminApp() {
-  if (admin.apps.length) return admin.app();
-
-  const credsRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  const credsJson = safeJsonParse(credsRaw);
-
-  if (!credsJson) {
-    throw new Error("Missing FIREBASE_SERVICE_ACCOUNT_JSON env var.");
-  }
-
-  const projectId =
-    process.env.FIREBASE_PROJECT_ID ||
-    credsJson.projectId ||
-    credsJson.project_id ||
-    undefined;
-
-  admin.initializeApp({
-    credential: admin.credential.cert(credsJson),
-    ...(projectId ? { projectId } : {}),
-  });
-
-  return admin.app();
 }
 
 function cardsToFirestore(cards: { id: string; grid: string[][] }[]) {
@@ -148,16 +76,24 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as ReqBody;
 
-    const title = String(body.title ?? "Harvest Heroes Bingo");
-    const sponsorName = String(body.sponsorName ?? "");
+    const title = String(body.title ?? "").trim().slice(0,150) || "Harvest Heroes Bingo";
+    const sponsorName = String(body.sponsorName ?? "").trim().slice(0,150);
 
     // Store the PUBLIC banner path in Firestore so phones can render it
-    const bannerImageUrl = String(body.bannerImageUrl || "/banners/current.png");
-    const sponsorLogoUrl = String(body.sponsorLogoUrl || "");
+    const imageLink = /^\/(?:banners)\/[A-Za-z0-9_-]+\.(?:png|jpe?g)$/i.test(String(body.bannerImageUrl)) ? String(body.bannerImageUrl) : "/banners/current.png";
+    if (body.bannerUpload && !validBannerUpload(body.bannerUpload)) {
+      return NextResponse.json({ok:false,error:"Upload a smaller JPEG banner and try again."},{status:400});
+    }
+    const bannerImageUrl = validBannerUpload(body.bannerUpload) ? body.bannerUpload : imageLink;
+    const sponsorLogoUrl = /^https:\/\//i.test(String(body.sponsorLogoUrl)) ? String(body.sponsorLogoUrl).slice(0,1000) : "";
 
     const qty = clampQty(body.qty ?? body.quantity);
 
-    const items = uniqCaseSensitive(normalizeItems(body.items));
+    const items = uniqCaseSensitive(normalizeItems(body.items))
+      .filter(item => !["free",CENTER_LABEL.toLowerCase()].includes(item.toLowerCase()));
+    if (items.length>500 || items.some(item=>item.length>65)) {
+      return NextResponse.json({ok:false,error:"Use up to 500 square labels, each 65 characters or fewer."},{status:400});
+    }
 
     if (items.length < 24) {
       return NextResponse.json(
@@ -171,24 +107,18 @@ export async function POST(req: Request) {
     const forcedPackId = newPackId();
     const forcedCreatedAt = Date.now();
 
-    // PDF banner: convert local /public path to a data-uri for reliability
-    const bannerDataUri = await loadBannerAsDataUri(bannerImageUrl);
-
-    const pdfElement = React.createElement(BingoPackPdf as any, {
-      cards: cardsPack.cards,
-      title,
-      sponsorName,
-      bannerImageUrl: bannerDataUri,
-    });
-
-    const pdfBuffer = await renderToBuffer(pdfElement);
-
-    const pdfBase64 = Buffer.from(pdfBuffer).toString("base64");
+    // New clients save the playable game first and render PDFs on demand.
+    let pdfBase64: string | undefined;
+    if (!body.deferPdf) {
+      const pdfElement = React.createElement(BingoPackPdf as any, {
+        cards: cardsPack.cards,title,sponsorName,bannerImageUrl:await printableArtwork(bannerImageUrl),
+      });
+      pdfBase64 = (await renderToBuffer(pdfElement)).toString("base64");
+    }
     const csv = buildCsv(cardsPack.cards);
 
     // Save pack to Firestore
-    const app = getAdminApp();
-    const db = admin.firestore(app);
+    const db = getDb();
 
     const firestorePack = {
       packId: forcedPackId,
@@ -204,6 +134,10 @@ export async function POST(req: Request) {
       weeklyPool: cardsPack.weeklyPool ?? [],
       cards: cardsToFirestore(cardsPack.cards),
     };
+
+    if (Buffer.byteLength(JSON.stringify(firestorePack)) > 850_000) {
+      return NextResponse.json({ok:false,error:"This pack is too large. Use fewer cards or a smaller banner."},{status:400});
+    }
 
     await db
       .collection("bingoPacks")
@@ -223,15 +157,16 @@ export async function POST(req: Request) {
         title,
         sponsorName,
 
-        // ✅ NEW: return these so localStorage pack has them too
-        bannerImageUrl,
+        // Keep custom artwork out of the browser’s full-pack cache.
+        bannerImageUrl:body.deferPdf && bannerImageUrl.startsWith("data:") ? undefined : bannerImageUrl,
+        hasCustomBanner:bannerImageUrl.startsWith("data:"),
         sponsorLogoUrl,
 
         cards: cardsPack.cards,
       },
     });
   } catch (e: any) {
-    const msg = e?.message || "Generate failed.";
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    console.error("Bingo generation failed",e?.code || e?.name);
+    return NextResponse.json({ok:false,error:"Couldn’t save the game. Please try again."},{status:500});
   }
 }
