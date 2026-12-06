@@ -1,4 +1,5 @@
 // app/api/generate/route.ts
+import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import {getDb} from "@/lib/firebaseAdmin";
 import React from "react";
@@ -139,13 +140,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ok:false,error:"This pack is too large. Use fewer cards or a smaller banner."},{status:400});
     }
 
-    await db
-      .collection("bingoPacks")
-      .doc(forcedPackId)
-      .set(firestorePack, { merge: true });
+    const hostKey = randomBytes(32).toString("base64url");
+    const packRef = db.collection("bingoPacks").doc(forcedPackId);
+    const batch = db.batch();
+    batch.create(packRef, firestorePack);
+    batch.create(packRef.collection("live").doc("round"), {
+      hostHash: createHash("sha256").update(hostKey).digest("hex"),
+      allowed: firestorePack.usedItems,
+      called: [], winnerIds: [], revision: 0,
+    });
+    await batch.commit();
 
     return NextResponse.json({
       ok: true,
+      hostKey,
       pdfBase64,
       csv,
       createdAt: forcedCreatedAt,
@@ -164,7 +172,7 @@ export async function POST(req: Request) {
 
         cards: cardsPack.cards,
       },
-    });
+    }, {headers:{"Cache-Control":"no-store"}});
   } catch (e: any) {
     console.error("Bingo generation failed",e?.code || e?.name);
     return NextResponse.json({ok:false,error:"Couldn’t save the game. Please try again."},{status:500});

@@ -21,6 +21,8 @@ export const ICON_MAP: Record<string, string> = {
   "Fire genetics": "/bingo-icons/fire-genetics.png",
   "Stunted growth": "/bingo-icons/stunted-growth.png",
   "Cal-Mag": "/bingo-icons/cal-mag.png",
+  "pH": "/bingo-icons/ph-meter.png",
+  "pH meter": "/bingo-icons/ph-meter.png",
   "pH swing": "/bingo-icons/ph-swing.png",
   "pH up": "/bingo-icons/ph-up.png",
   "pH down": "/bingo-icons/ph-down.png",
@@ -138,7 +140,7 @@ let _lowerIndex: Record<string, string> | null = null;
 
 function getLowerIndex() {
   if (_lowerIndex) return _lowerIndex;
-  const idx: Record<string, string> = {};
+  const idx: Record<string, string> = Object.create(null);
   for (const k of Object.keys(ICON_MAP)) {
     idx[normalizeKey(k).toLowerCase()] = k;
   }
@@ -150,7 +152,7 @@ export function getIconForLabel(label: string): string | undefined {
   const norm = normalizeKey(label);
 
   // exact match first
-  if (ICON_MAP[norm]) return ICON_MAP[norm];
+  if (Object.hasOwn(ICON_MAP, norm)) return ICON_MAP[norm];
 
   // case-insensitive fallback (handles "Foxtails" vs "foxtails")
   const idx = getLowerIndex();

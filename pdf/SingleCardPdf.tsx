@@ -1,7 +1,7 @@
 // pdf/SingleCardPdf.tsx
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Image } from "@react-pdf/renderer";
-import { ICON_MAP } from "@/lib/iconMap";
+import {createPrintSquareArt} from "@/lib/printSquareArt";
 
 type BingoCard = {
   id: string;
@@ -152,6 +152,7 @@ export default function SingleCardPdf(props: Props) {
   const bannerImageUrl = props.bannerImageUrl || "";
   const sponsorLogoUrl = props.sponsorLogoUrl || "";
   const card = props.card;
+  const printIcon = createPrintSquareArt();
 
   return (
     <Document>
@@ -190,8 +191,7 @@ export default function SingleCardPdf(props: Props) {
                   if (isLastCol) cellStyles.push(styles.cellLastInRow);
                   if (isLastRow) cellStyles.push(styles.rowLast);
 
-                  const cellNorm = normKey(cell);
-                  const iconSrc = ICON_MAP?.[cellNorm];
+                  const iconSrc = printIcon(cell);
                   const showSponsorLogo = isCenter(cell) && sponsorLogoUrl;
 
                   return (

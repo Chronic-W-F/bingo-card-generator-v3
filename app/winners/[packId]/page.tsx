@@ -1,6 +1,7 @@
 // app/winners/[packId]/page.tsx
 "use client";
 
+import {useLiveCalls} from "@/lib/useLiveCalls";
 import React, { use,useEffect, useMemo, useState } from "react";
 
 const CALLER_STATE_KEY = "grower-bingo:callerState:v1";
@@ -198,6 +199,8 @@ export default function WinnersPage({
   params: Promise<{ packId: string }>;
 }) {
   const route=use(params);
+  const live=useLiveCalls(route.packId);
+  const synced=live.status==="connected" || (live.status==="reconnecting" && live.called.length>0);
   const [origin, setOrigin] = useState<string>("");
   const [packId, setPackId] = useState<string>("");
   const [pack, setPack] = useState<CardsPack | null>(null);
@@ -278,7 +281,7 @@ export default function WinnersPage({
   const title = pack?.title || "Harvest Heroes Bingo";
   const sponsorName = pack?.sponsorName || "Joe’s Grows";
 
-  const called = callerState?.called || [];
+  const called = synced ? live.called : callerState?.called || [];
   const remaining = callerState?.remaining || [];
   const savedAt = callerState?.savedAt ?? null;
 
@@ -365,9 +368,8 @@ export default function WinnersPage({
           <h1 style={{ marginTop: 0, marginBottom: 8 }}>Winners</h1>
           <div style={{ color: "#6b7280", fontSize: 13 }}>
             Game ID: <b>{packId}</b> | Calls:{" "}
-            <b>{callerState ? "Loaded on this browser" : "None saved on this browser"}</b> | Saved:{" "}
-            <b>{formatSavedAt(savedAt)}</b> | Called: <b>{called.length}</b> |
-            Remaining: <b>{remaining.length}</b>
+            <b>{synced ? "Live game" : callerState ? "Loaded on this browser" : "None saved on this browser"}</b> | Called: <b>{called.length}</b>
+            {!synced && <> | Saved: <b>{formatSavedAt(savedAt)}</b> | Remaining: <b>{remaining.length}</b></>}
           </div>
         </div>
 
@@ -612,6 +614,7 @@ export default function WinnersPage({
                   updatedAt: 0,
                 };
                 const doneText =
+                  live.winnerIds.includes(card.id) ? "Blackout winner (24/24)" :
                   hits >= 24 ? "Complete (24/24)" : `Not complete yet (${hits}/24)`;
 
                 const isDownloading = downloadingCardId === card.id;

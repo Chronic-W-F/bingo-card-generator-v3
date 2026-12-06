@@ -3,6 +3,8 @@
 
 import React, { use,useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import {useLiveCalls} from "@/lib/useLiveCalls";
+import {cellHighlight} from "@/lib/liveCalls";
 import { getCompactIcon } from "@/lib/compactIcons";
 
 type BingoCard = {
@@ -91,6 +93,8 @@ export default function CardPage({
   const packId=route.packId.trim();
   const cardId=route.cardId.trim();
 
+  const live=useLiveCalls(packId);
+  const callSet=useMemo(()=>new Set(live.called),[live.called]);
   const [pack, setPack] = useState<CardsPack | null>(null);
   const [card, setCard] = useState<BingoCard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -156,7 +160,7 @@ export default function CardPage({
   }, [card]);
 
   function toggleMark(r: number, c: number) {
-    if (r === center && c === center) return;
+    if ((r === center && c === center) || callSet.has(grid[r]?.[c])) return;
     const k = cellKey(r, c);
 
     setMarks((prev) => {
@@ -169,11 +173,6 @@ export default function CardPage({
   function clearMarks() {
     setMarks({});
     saveMarks(packId, cardId, {});
-  }
-
-  function isMarked(r: number, c: number) {
-    if (r === center && c === center) return true;
-    return !!marks[cellKey(r, c)];
   }
 
   if (loading) return <div style={{ padding: 16 }}>Loading card…</div>;
@@ -240,6 +239,15 @@ export default function CardPage({
             </div>
           </div>
 
+          <section aria-label="Live calls" style={{marginTop:12,borderRadius:12,background:"#14243a",color:"#fff",padding:"10px 12px"}}>
+            <strong role="status">{live.status==="connected"?"Live calls connected":
+              live.status==="manual"?"Manual card":"Checking live calls…"}</strong>
+            {live.status==="reconnecting" && <p>Reconnecting. Your last highlights stay on the card.</p>}
+            {live.status==="connected" && <div>{live.called.length?`Latest call: ${live.called.at(-1)} · ${live.called.length} called`:"Waiting for the first call."}</div>}
+            <div style={{fontSize:13,marginTop:4}}>{live.status==="manual"?
+              "Tap squares to mark your card. This game was made before live calls.":
+              "Gold squares are live calls. You can still tap squares to mark them yourself."}</div>
+          </section>
           <button
             onClick={() => setConfirmClearOpen(true)}
             style={{
@@ -255,10 +263,14 @@ export default function CardPage({
               cursor: "pointer",
             }}
           >
-            Clear marks
+            Clear my marks
           </button>
         </div>
 
+        {live.winnerIds.length > 0 && <div role="alert" style={{position:"sticky",top:8,zIndex:10,marginTop:12,padding:14,border:"2px solid #ffcb69",borderRadius:14,background:"#362603",color:"#fff",overflowWrap:"anywhere"}}>
+          <strong>{live.winnerIds.includes(cardId) ? "BINGO! You won!" : "BINGO! We have a winner!"}</strong>
+          <div>{live.winnerIds.length === 1 ? "Winning card: " : "Tied winning cards: "}{live.winnerIds.join(", ")}</div>
+        </div>}
         {/* Grid */}
         <div style={{ marginTop: 16 }}>
           <div
@@ -273,26 +285,32 @@ export default function CardPage({
           >
             {grid.map((row, r) =>
               row.map((label, c) => {
-                const marked = isMarked(r, c);
                 const isCenter = r === center && c === center;
+                const highlight=cellHighlight(!isCenter&&callSet.has(label),!!marks[cellKey(r,c)],isCenter);
+                const marked=highlight!=="none";
+                const called=highlight==="called";
 
                 const iconSrc = !isCenter ? getCompactIcon(label) : undefined;
 
                 return (
                   <button
                     key={`${r}-${c}`}
+                    aria-pressed={marked}
+                    aria-label={isCenter?"Free square":called?`${label}: called`:label}
+                    data-highlight={highlight}
                     onClick={() => toggleMark(r, c)}
                     style={{
                       aspectRatio: "1 / 1",
-                      borderRadius: 18,
-                      border: marked
+                      borderRadius: 12,
+                      flexDirection: "column",
+                      border: called ? "3px solid #ffcb69" : marked
                         ? "2px solid #10b981"
                         : "1px solid rgba(255,255,255,0.18)",
                       // ✅ always fill green when marked
-                      background: marked ? "#065f46" : "rgba(0,0,0,0.82)",
+                      background: called ? "#604117" : marked ? "#065f46" : "rgba(0,0,0,0.82)",
                       color: "white",
                       fontWeight: 850,
-                      padding: 10,
+                      padding: 3,
                       lineHeight: 1.12,
                       textAlign: "center",
                       display: "flex",
@@ -314,11 +332,11 @@ export default function CardPage({
                         alt=""
                         aria-hidden="true"
                         style={{
-                          position: "absolute",
-                          inset: 0,
-                          width: "100%",
-                          height: "100%",
-                          objectFit: "cover",
+                          position: "relative",
+                          width: "58%",
+                          height: "54%",
+                          zIndex: 1,
+                          objectFit: "contain",
                           objectPosition: "center",
                           opacity: 1,
                           pointerEvents: "none",
@@ -335,7 +353,7 @@ export default function CardPage({
                         position: "absolute",
                         inset: 0,
                         // If marked: green tint overlay. If not: normal dark overlay.
-                        background: marked ? "rgba(6, 95, 70, 0.72)" : "rgba(0,0,0,0.38)",
+                        background: called ? "rgba(112,73,16,0.65)" : marked ? "rgba(6, 95, 70, 0.72)" : "rgba(0,0,0,0.38)",
                         pointerEvents: "none",
                       }}
                     />
@@ -346,13 +364,14 @@ export default function CardPage({
                         position: "relative",
                         zIndex: 2,
                         padding: "4px 6px",
-                        fontSize: 14, // keep smaller for portrait
+                        fontSize: "clamp(9px, 2.5vw, 14px)",
                         fontWeight: 900,
                         lineHeight: 1.05,
                         textAlign: "center",
                         color: "white",
                         textShadow: "0 2px 10px rgba(0,0,0,0.9)",
                         whiteSpace: "normal",
+                        overflowWrap: "anywhere",
                       }}
                     >
                       {label}
@@ -409,7 +428,7 @@ export default function CardPage({
                 marginBottom: 14,
               }}
             >
-              This will remove every checked square on this card. You can’t undo it.
+              This clears your manual marks. Live calls stay highlighted until the host undoes or resets them.
             </div>
 
             <div
@@ -450,7 +469,7 @@ export default function CardPage({
                   cursor: "pointer",
                 }}
               >
-                Clear marks
+                Clear my marks
               </button>
             </div>
           </div>

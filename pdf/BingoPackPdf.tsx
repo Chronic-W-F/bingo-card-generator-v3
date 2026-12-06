@@ -1,5 +1,6 @@
 // pdf/BingoPackPdf.tsx
 import React from "react";
+import {createPrintSquareArt} from "@/lib/printSquareArt";
 import { Document, Page, View, Text, StyleSheet, Image } from "@react-pdf/renderer";
 
 type BingoCard = {
@@ -47,6 +48,7 @@ export default function BingoPackPdf({
   const gridWidth = cellSize * gridSize;
   const gridHeight = cellSize * gridSize;
 
+  const printIcon = createPrintSquareArt();
   const resolvedBanner = bannerImageUrl || sponsorImage || undefined;
 
   const styles = StyleSheet.create({
@@ -132,6 +134,7 @@ export default function BingoPackPdf({
       justifyContent: "center",
     },
 
+    squareIcon: { width: cellSize * 0.49, height: cellSize * 0.49, objectFit: "contain", marginBottom: 3 },
     label: {
       fontSize: 10,
       textAlign: "center",
@@ -173,6 +176,7 @@ export default function BingoPackPdf({
                 return (
                   <View key={`r-${card.id}-${rIdx}`} style={styles.row}>
                     {row.map((label, cIdx) => {
+                      const art = printIcon(label);
                       const isLastCol = cIdx === row.length - 1;
 
                       const cellStyle = [
@@ -184,6 +188,7 @@ export default function BingoPackPdf({
                       return (
                         <View key={`c-${card.id}-${rIdx}-${cIdx}`} style={cellStyle as any}>
                           <View style={styles.cellInner}>
+                            {art && <Image src={art} style={styles.squareIcon} />}
                             <Text style={styles.label}>{label}</Text>
                           </View>
                         </View>
