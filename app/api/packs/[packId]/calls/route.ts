@@ -22,7 +22,7 @@ export async function GET(req:Request,{params}:Context) {
     const isHost=!!(key && round && hasHostKey(key,round.hostHash));
     const headers=key || new URL(req.url).searchParams.get("fresh")==="1"?mutable:cachePublic;
     // Existing packs never had a host key; their cards still work manually.
-    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {},endedAt:round.endedAt || null,retiredIds:round.retiredIds || [],bundleMode:!!round.bundleMode,bundleLocked:!!round.bundleLocked,bundledCount:round.bundleCardIds?.length || 0,...(isHost?{roundWins:round.roundWins || [],...(round.bundleMode?{bundleCardIds:round.bundleCardIds || []}:{})}:{})}:
+    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {},endedAt:round.endedAt || null,retiredIds:round.retiredIds || [],tieNotice:round.tieNotice || undefined,bundleMode:!!round.bundleMode,bundleLocked:!!round.bundleLocked,bundledCount:round.bundleCardIds?.length || 0,...(isHost?{roundWins:round.roundWins || [],...(round.bundleMode?{bundleCardIds:round.bundleCardIds || []}:{})}:{})}:
       {enabled:false,called:[],revision:0,winnerIds:[],pattern:"blackout",winnerNames:{}},{headers});
   } catch {
     return Response.json({error:"Live calls are temporarily unavailable."},{status:503,headers:mutable});

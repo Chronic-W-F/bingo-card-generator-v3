@@ -18,6 +18,7 @@ type Body = {
   title?: string;
   sponsorName?: string;
   bannerImageUrl?: string; // expects "/banners/current.png"
+  tieNotice?:string;
   sponsorLogoUrl?: string;
   card?: BingoCard;
   packId?: string;
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
       if (!entry) return Response.json({error:"Card not found."},{status:404});
       const grid=Array.from({length:entry.size},(_,i)=>entry.gridFlat.slice(i*entry.size,(i+1)*entry.size));
       Object.assign(body,{card:{id:entry.id,grid},title:saved?.title,sponsorName:saved?.sponsorName,
-        bannerImageUrl:saved?.bannerImageUrl,sponsorLogoUrl:saved?.sponsorLogoUrl});
+        bannerImageUrl:saved?.bannerImageUrl,sponsorLogoUrl:saved?.sponsorLogoUrl,tieNotice:saved?.tieNotice});
     }
     if (!body?.card?.id || !Array.isArray(body.card.grid) || body.card.grid.length > 5 ||
       body.card.grid.some(row=>!Array.isArray(row)||row.length>5||row.some(cell=>typeof cell!=="string"||cell.length>1000))) {
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
       bannerImageUrl: bannerDataUri || "",
       sponsorLogoUrl: await printableArtwork(body.sponsorLogoUrl) || "",
       card: body.card,
+      tieNotice:body.tieNotice,
     });
 
     const buffer = await renderToBuffer(doc);

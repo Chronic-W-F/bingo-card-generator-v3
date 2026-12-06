@@ -35,7 +35,7 @@ export async function GET(_req: Request,{params}:{params:Promise<{packId:string}
      id,grid:Array.from({length:size},(_,i)=>gridFlat.slice(i*size,(i+1)*size)),
    }));
    const pdf=await renderToBuffer(React.createElement(BingoPackPdf as any,{
-     cards,title:saved.title,sponsorName:saved.sponsorName,
+     cards,title:saved.title,sponsorName:saved.sponsorName,tieNotice:saved.tieNotice,
      bannerImageUrl:await printableArtwork(saved.bannerImageUrl || "/banners/current.png"),
    }));
    return new Response(new Uint8Array(pdf),{headers:{

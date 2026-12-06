@@ -1,6 +1,7 @@
 // app/page.tsx
 "use client";
 
+import {DEFAULT_TIE_NOTICE,TIE_NOTICE_LIMIT} from "@/lib/tieNotice";
 import {hostKeyName} from "@/lib/liveCalls";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {canCreateDifferentGame, MAX_CARDS_PER_PACK, PACK_HISTORY_KEY, parseCardQuantity, recordSavedGames, type SavedGame} from "@/lib/packSafety";
@@ -12,6 +13,7 @@ type CardsPack = {
   createdAt: number;
   title?: string;
   sponsorName?: string;
+  tieNotice?:string;
   bannerImageUrl?: string;
   hasCustomBanner?: boolean;
   sponsorLogoUrl?: string;
@@ -331,6 +333,7 @@ const toolGroup: React.CSSProperties = {display:"flex",gap:8,flexWrap:"wrap",mar
 
 export default function Page() {
   const [title, setTitle] = useState("Harvest Heroes Bingo");
+  const [tieNotice,setTieNotice]=useState("");
   const [sponsorName, setSponsorName] = useState("Joe’s Grows");
 
   // Locked default banner path
@@ -476,14 +479,15 @@ export default function Page() {
       if(typeof draft.bannerImageUrl==="string") setBannerImageUrl(draft.bannerImageUrl);
       if(typeof draft.sponsorLogoUrl==="string") setSponsorLogoUrl(draft.sponsorLogoUrl);
       if(typeof draft.qtyInput==="string") setQtyInput(draft.qtyInput);
+      if(typeof draft.tieNotice==="string") setTieNotice(draft.tieNotice.slice(0,TIE_NOTICE_LIMIT));
       if(typeof draft.itemsText==="string") setItemsText(restoreWordPool(draft.itemsText));
     } catch {}
     setDraftReady(true);
   },[]);
   useEffect(()=>{
     if(!draftReady) return;
-    try {localStorage.setItem("grower-bingo:host-draft",JSON.stringify({title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText}));} catch {}
-  },[draftReady,title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText]);
+    try {localStorage.setItem("grower-bingo:host-draft",JSON.stringify({title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText,tieNotice}));} catch {}
+  },[draftReady,title,sponsorName,bannerImageUrl,sponsorLogoUrl,qtyInput,itemsText,tieNotice]);
 
   async function loadBannerFile(file:File) {
     setError("");
@@ -588,6 +592,7 @@ export default function Page() {
           deferPdf:true,
           sponsorLogoUrl,
           qty,
+          tieNotice,
           previousGameId: current?.id,
           items: poolLines,
         }),
@@ -923,6 +928,13 @@ export default function Page() {
             <p id="quantity-tip" style={{marginBottom:0,fontSize:13}}>Count cards, not players. Include any extras.</p>
           </div>
 
+          <details>
+            <summary style={summaryStyle}>Tie rules shown to players</summary>
+            <label htmlFor="tie-notice" style={{display:"block",fontWeight:650,marginBottom:6}}>Tie rules for this pack</label>
+            <textarea id="tie-notice" value={tieNotice} onChange={e=>setTieNotice(e.target.value)} placeholder={DEFAULT_TIE_NOTICE}
+              maxLength={TIE_NOTICE_LIMIT} rows={4} style={{width:"100%",padding:10,borderRadius:10,border:"1px solid #cbd5e1",fontSize:16}} />
+            <small>Leave blank for the default shown above. This is saved with the new pack and shown before players open their cards.</small>
+          </details>
           <details>
             <summary style={summaryStyle}>Customize words, banner &amp; sponsor</summary>
             <div style={{marginTop:12,display:"grid",gap:12}}>

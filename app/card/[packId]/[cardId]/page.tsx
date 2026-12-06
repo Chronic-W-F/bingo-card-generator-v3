@@ -2,6 +2,8 @@
 "use client";
 
 import React, { use,useEffect, useMemo, useState } from "react";
+import {TieNoticeGate} from "@/app/components/TieNoticeGate";
+import {tieNoticeText} from "@/lib/tieNotice";
 import Image from "next/image";
 import {useLiveCalls} from "@/lib/useLiveCalls";
 import {cellHighlight,PATTERNS} from "@/lib/liveCalls";
@@ -18,6 +20,7 @@ type CardsPack = {
   createdAt: number;
   title?: string;
   sponsorName?: string;
+  tieNotice?:string;
   bannerImageUrl?: string;
   sponsorLogoUrl?: string;
   hasCustomBanner?: boolean;
@@ -181,6 +184,7 @@ export default function CardPage({
     return <div style={{padding:16}}><p role="alert">{error || "Error loading card."}</p><button type="button" onClick={() => setRetry(n => n + 1)}>Retry card</button></div>;
 
   return (
+    <TieNoticeGate key={`${packId}/${cardId}`} notice={pack.tieNotice}>
     <div
       style={{
         minHeight: "100dvh",
@@ -273,8 +277,9 @@ export default function CardPage({
         </p>}
         {live.endedAt && <p role="status" style={{marginTop:12,fontWeight:700}}>Game ended. This card shows the final calls.</p>}
         {live.winnerIds.length > 0 && <div role="alert" style={{position:"sticky",top:8,zIndex:10,marginTop:12,padding:14,border:"2px solid #ffcb69",borderRadius:14,background:"#362603",color:"#fff",overflowWrap:"anywhere"}}>
-          <strong>{live.winnerIds.includes(cardId) ? "BINGO! You won!" : "BINGO! We have a winner!"}</strong>
+          <strong>{live.winnerIds.length>1 ? (live.winnerIds.includes(cardId) ? "BINGO! Your card tied!" : "BINGO! We have a tie!") : (live.winnerIds.includes(cardId) ? "BINGO! You won!" : "BINGO! We have a winner!")}</strong>
           <div>{live.winnerIds.length === 1 ? "Winning card: " : "Tied winning cards: "}{[...new Set(live.winnerIds.map(id=>live.winnerNames[id] || `Card ${id}`))].join(", ")}</div>
+          {live.winnerIds.length>1 && <p style={{marginBottom:0}}>{tieNoticeText(pack.tieNotice)}</p>}
         </div>}
         {/* Grid */}
         <div style={{ marginTop: 16 }}>
@@ -483,5 +488,6 @@ export default function CardPage({
         </div>
       ) : null}
     </div>
+    </TieNoticeGate>
   );
 }

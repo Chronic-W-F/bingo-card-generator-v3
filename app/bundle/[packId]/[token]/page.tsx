@@ -1,7 +1,8 @@
 "use client";
 import {use,useEffect,useState,type CSSProperties} from "react";
+import {TieNoticeGate} from "@/app/components/TieNoticeGate";
 import {BUNDLE_PDF_PAGES,validBundleToken} from "@/lib/cardBundles";
-type Bundle={name:string;title:string;cards:string[]};
+type Bundle={name:string;title:string;cards:string[];tieNotice?:string};
 const link:CSSProperties={padding:12,display:"inline-block",border:"1px solid #cbd5e1",borderRadius:10,color:"#142b20",background:"#eef8ef",fontWeight:650};
 export default function Page({params}:{params:Promise<{packId:string;token:string}>}){
   const {packId,token}=use(params);
@@ -15,7 +16,7 @@ export default function Page({params}:{params:Promise<{packId:string;token:strin
       .catch(e=>{if(!controller.signal.aborted)setError(e.message || "Couldn’t open your cards.");});
     return ()=>controller.abort();
   },[packId,token]);
-  return <main style={{maxWidth:730,margin:"0 auto",padding:16,fontFamily:"system-ui"}}>
+  const content=<main style={{maxWidth:730,margin:"0 auto",padding:16,fontFamily:"system-ui"}}>
     <h1>{data?.title || "Your Bingo Cards"}</h1>
     {error?<p role="alert">{error}</p>:!data?<p role="status">Opening your cards…</p>:<>
       <p><strong>{data.name}</strong> · {data.cards.length} live cards</p>
@@ -34,4 +35,5 @@ export default function Page({params}:{params:Promise<{packId:string;token:strin
       </nav>
     </>}
   </main>;
+  return data&&!error?<TieNoticeGate key={`${packId}/${token}`} notice={data.tieNotice}>{content}</TieNoticeGate>:content;
 }

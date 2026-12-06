@@ -3,6 +3,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
+import {tieNoticeText} from "@/lib/tieNotice";
 import {hostKeyName,sameCalls,PATTERNS,isPattern,type Pattern,type CallSnapshot} from "@/lib/liveCalls";
 import {readProgress,validPackId,type CallerState} from "@/lib/hostSession";
 
@@ -97,6 +98,7 @@ export default function CallerPage() {
   const [endedAt,setEndedAt]=useState<number|null>(null);
   const [live,setLive]=useState<boolean|null>(null);
   const [hostKey,setHostKey]=useState("");
+  const [tieNotice,setTieNotice]=useState("");
   const [bundledCount,setBundledCount]=useState(0);
   const [bundleLocked,setBundleLocked]=useState(false);
   const [retiredIds,setRetiredIds]=useState<string[]>([]);
@@ -191,6 +193,7 @@ export default function CallerPage() {
       setEndedAt(liveData.endedAt || null);
       setBundledCount(liveData.bundledCount || 0);setBundleLocked(!!liveData.bundleLocked);
       setWinnerIds(liveData.winnerIds || []);
+      setTieNotice(liveData.tieNotice || "");
       setRetiredIds(liveData.retiredIds || []);
       setWinnerNames(liveData.winnerNames || {});
       setPattern(isPattern(liveData.pattern)?liveData.pattern:"blackout");
@@ -493,6 +496,7 @@ export default function CallerPage() {
           }
           return <li key={id}><strong>{name || "No name assigned"}</strong> <span>(Card {id})</span></li>;
         })}</ul>
+        {winnerIds.length>1 && <p><strong>Tie on the same call.</strong> {tieNoticeText(tieNotice)}</p>}
         {!endedAt && (!live || hostKey) && <>
           <p>Open another round with the same pack. The winning cards sit out; all other cards can still win.</p>
           <div style={row}>

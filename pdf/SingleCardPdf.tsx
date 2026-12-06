@@ -1,5 +1,6 @@
 // pdf/SingleCardPdf.tsx
 import React from "react";
+import {tieNoticeText} from "@/lib/tieNotice";
 import { Document, Page, View, Text, StyleSheet, Image } from "@react-pdf/renderer";
 import {createPrintSquareArt} from "@/lib/printSquareArt";
 
@@ -11,6 +12,7 @@ type BingoCard = {
 type Props = {
   title?: string;
   sponsorName?: string;
+  tieNotice?:string;
   bannerImageUrl?: string;   // "/banners/current.png", full URL, or data URI
   sponsorLogoUrl?: string;   // optional center square logo
   card: BingoCard;
@@ -216,6 +218,7 @@ export default function SingleCardPdf(props: Props) {
           <Text>Grower Bingo</Text>
           <Text>Center is FREE</Text>
         </View>
+        <Text style={{fontSize:8,textAlign:"center",marginTop:5}}>Tie rules: {tieNoticeText(props.tieNotice)}</Text>
       </Page>
     </Document>
   );

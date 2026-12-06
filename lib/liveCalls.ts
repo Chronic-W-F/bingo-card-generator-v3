@@ -19,6 +19,7 @@ export type CallSnapshot = {
   retiredIds?:string[];
   bundleMode?:boolean; bundleLocked?:boolean; bundledCount?:number; bundleCardIds?:string[];
   roundWins?:RoundWin[];
+  tieNotice?:string;
   pattern:Pattern; winnerNames?:Record<string,string>;
 };
 

@@ -1,5 +1,6 @@
 // pdf/BingoPackPdf.tsx
 import React from "react";
+import {tieNoticeText} from "@/lib/tieNotice";
 import {createPrintSquareArt} from "@/lib/printSquareArt";
 import { Document, Page, View, Text, StyleSheet, Image } from "@react-pdf/renderer";
 
@@ -20,6 +21,7 @@ type Props = {
 
   title?: string;
   sponsorName?: string;
+  tieNotice?:string;
 };
 
 const PAGE_PADDING = 36;
@@ -40,6 +42,7 @@ export default function BingoPackPdf({
   sponsorImage,
   title,
   sponsorName,
+  tieNotice,
 }: Props) {
   const inferred = cards?.[0]?.grid?.length ?? 5;
   const gridSize = (gridSizeProp ?? inferred) as number;
@@ -201,6 +204,7 @@ export default function BingoPackPdf({
 
             <View style={styles.cardIdFooter}>
               <Text style={styles.cardIdText}>Card ID: {card.id}</Text>
+              <Text style={{fontSize:8,textAlign:"center",marginTop:6}}>Tie rules: {tieNoticeText(tieNotice)}</Text>
             </View>
           </Page>
         );

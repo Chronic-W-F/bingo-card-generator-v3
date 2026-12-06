@@ -27,7 +27,7 @@ export async function GET(req:Request,{params}:Context){
       if(!bundle)return missing();
       const saved=(await pack.get()).data();
       if(!saved)return missing();
-      return json({name:bundle.name,title:saved.title,cards:bundle.cards});
+      return json({name:bundle.name,title:saved.title,cards:bundle.cards,tieNotice:saved.tieNotice});
     }
     const key=readHostKey(req);
     if(!key)return deny();

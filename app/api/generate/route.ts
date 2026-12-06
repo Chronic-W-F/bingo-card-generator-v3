@@ -7,6 +7,7 @@ import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { printableArtwork,validBannerUpload } from "@/lib/printArtwork";
 
+import {tieNoticeText} from "@/lib/tieNotice";
 import BingoPackPdf from "@/pdf/BingoPackPdf";
 import { CENTER_LABEL,createBingoPack } from "@/lib/bingo";
 import {MAX_CARDS_PER_PACK,parseCardQuantity} from "@/lib/packSafety";
@@ -25,6 +26,7 @@ type ReqBody = {
   deferPdf?: boolean;
   bannerUpload?: string;
   previousGameId?: string;
+  tieNotice?:string;
 };
 
 function normalizeItems(items: unknown): string[] {
@@ -74,6 +76,7 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as ReqBody;
 
+    const tieNotice=tieNoticeText(body.tieNotice);
     const title = String(body.title ?? "").trim().slice(0,150) || "Harvest Heroes Bingo";
     const sponsorName = String(body.sponsorName ?? "").trim().slice(0,150);
 
@@ -123,7 +126,7 @@ export async function POST(req: Request) {
     let pdfBase64: string | undefined;
     if (!body.deferPdf) {
       const pdfElement = React.createElement(BingoPackPdf as any, {
-        cards: cardsPack.cards,title,sponsorName,bannerImageUrl:await printableArtwork(bannerImageUrl),
+        cards: cardsPack.cards,title,sponsorName,tieNotice,bannerImageUrl:await printableArtwork(bannerImageUrl),
       });
       pdfBase64 = (await renderToBuffer(pdfElement)).toString("base64");
     }
@@ -136,6 +139,7 @@ export async function POST(req: Request) {
       createdAt: forcedCreatedAt,
       title,
       sponsorName,
+      tieNotice,
 
       // ✅ NEW: persist these so digital cards match PDF week-to-week
       bannerImageUrl,   // keep PUBLIC url/path here
@@ -157,6 +161,7 @@ export async function POST(req: Request) {
     batch.create(packRef.collection("live").doc("round"), {
       hostHash: createHash("sha256").update(hostKey).digest("hex"),
       allowed: firestorePack.usedItems,
+      tieNotice,
       called: [], winnerIds: [], winnerNames: {}, revision: 0, pattern: "blackout",
     });
     await batch.commit();
@@ -174,6 +179,7 @@ export async function POST(req: Request) {
         createdAt: forcedCreatedAt,
         title,
         sponsorName,
+        tieNotice,
 
         // Keep custom artwork out of the browser’s full-pack cache.
         bannerImageUrl:body.deferPdf && bannerImageUrl.startsWith("data:") ? undefined : bannerImageUrl,

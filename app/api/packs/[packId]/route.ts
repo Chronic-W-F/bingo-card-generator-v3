@@ -79,6 +79,7 @@ export async function GET(
         createdAt: data.createdAt || Date.now(),
         title: data.title || "Harvest Heroes Bingo",
         sponsorName: data.sponsorName || "",
+        tieNotice:data.tieNotice || undefined,
 
         // ✅ NEW: so shared digital cards match PDF styling
         bannerImageUrl: caller ? undefined : data.bannerImageUrl || "/banners/current.png",
