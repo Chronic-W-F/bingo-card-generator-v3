@@ -321,6 +321,14 @@ function syncPackToLocalStorage(restored: GeneratedPack) {
   }
 }
 
+const secondaryAction: React.CSSProperties = {
+  display:"inline-flex",alignItems:"center",minHeight:44,padding:"8px 12px",borderRadius:10,
+  border:"1px solid #cbd5e1",background:"white",color:"#111827",textDecoration:"none",fontWeight:600,
+};
+const primaryLink: React.CSSProperties = {...secondaryAction,background:"#111827",color:"white",borderColor:"#111827"};
+const summaryStyle: React.CSSProperties = {cursor:"pointer",fontWeight:650,padding:"8px 0"};
+const toolGroup: React.CSSProperties = {display:"flex",gap:8,flexWrap:"wrap",marginTop:10};
+
 export default function Page() {
   const [title, setTitle] = useState("Harvest Heroes Bingo");
   const [sponsorName, setSponsorName] = useState("Joe’s Grows");
@@ -670,13 +678,6 @@ export default function Page() {
     setInfo("cards.json downloaded.");
   }
 
-  function openWinners() {
-    const packId = pack?.cardsPack?.packId || pack?.requestKey;
-    if (!packId) return;
-    const url = `/winners/${encodeURIComponent(packId)}`;
-    window.location.assign(url);
-  }
-
   function openSinglePicker() {
     setError("");
     setInfo("");
@@ -785,14 +786,19 @@ export default function Page() {
       }}
     >
       <h1 style={{ marginTop: 0, fontSize: 32 }}>Grower Bingo Generator</h1>
-      <p>Create your game, open Caller to draw squares, and use Winners to share cards or check a blackout. Play is free.</p>
+      <p>Create a pack, share the cards, then open Caller. Play is free.</p>
       {pack?.requestKey ? <section style={{background:"#edf7ee",padding:16,borderRadius:12,marginBottom:16}}>
         <strong>{pack.cardsPack?.title || "Last game"}</strong>
-        <p>{pack.cardsPack?.cards.length || 0} cards · Game ID: {pack.requestKey}</p>
-        <a href={`/caller?pack=${encodeURIComponent(pack.requestKey)}`}>Open Caller</a>{" · "}
-        <a href={`/winners/${encodeURIComponent(pack.requestKey)}`}>Digital Cards &amp; Winners</a>{" · "}
-        {pack.cardsPack?.cards[0] && <><a href={`/card/${encodeURIComponent(pack.requestKey)}/${encodeURIComponent(pack.cardsPack.cards[0].id)}`} target="_blank" rel="noopener noreferrer">Preview first digital card</a>{" · "}</>}
-        <button type="button" onClick={async()=>{
+        <p style={{margin:"6px 0 12px"}}>{pack.cardsPack?.cards.length || 0} cards</p>
+        <nav aria-label="Current game" style={{display:"flex",flexWrap:"wrap",gap:10}}>
+          <a style={primaryLink} href={`/caller?pack=${encodeURIComponent(pack.requestKey)}`}>Open Caller</a>
+          <a style={secondaryAction} href={`/winners/${encodeURIComponent(pack.requestKey)}`}>Digital Cards &amp; Winners</a>
+        </nav>
+        <details style={{marginTop:14}}>
+          <summary style={summaryStyle}>Game tools &amp; downloads</summary>
+          <div style={toolGroup}>
+        {pack.cardsPack?.cards[0] && <><a href={`/card/${encodeURIComponent(pack.requestKey)}/${encodeURIComponent(pack.cardsPack.cards[0].id)}`} target="_blank" rel="noopener noreferrer" style={secondaryAction}>Preview first card</a></>}
+        <button type="button" style={secondaryAction} onClick={async()=>{
           try {
             const key=localStorage.getItem(hostKeyName(pack.requestKey));
             if(!key) {setShareStatus("Only the browser with host access can share a private host link for a live game.");return;}
@@ -800,7 +806,16 @@ export default function Page() {
             setShareStatus("Private host link copied. Send only to your co-host. Players get their own card links.");
           } catch {setShareStatus("Couldn’t copy. Open Caller and copy its address.");}
         }}>Copy private host link</button>
-        <p role="status">{shareStatus}</p>
+          </div>
+          <div style={toolGroup}>
+            <button type="button" style={secondaryAction} disabled={pdfBusy} onClick={manualDownloadPdf}>{pdfBusy ? "Preparing PDF…" : "Pack PDF"}</button>
+            <button type="button" style={secondaryAction} disabled={!pack.cardsPack?.cards?.length} onClick={openSinglePicker}>One card PDF</button>
+            <button type="button" style={secondaryAction} disabled={!pack.csv} onClick={downloadCsv}>Roster CSV</button>
+            <button type="button" style={secondaryAction} disabled={!pack.cardsPack?.packId} onClick={downloadCardsJson}>Cards JSON</button>
+          </div>
+          <p style={{marginBottom:0,fontSize:13,overflowWrap:"anywhere"}}>Game ID: {pack.requestKey}</p>
+          {shareStatus && <p role="status">{shareStatus}</p>}
+        </details>
       </section> : <p><a href="/caller">Open an existing game by ID</a></p>}
 
       {pastGames.length > 0 && (
@@ -829,10 +844,11 @@ export default function Page() {
       >
         <div style={{ display: "grid", gap: 12 }}>
           <div>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
+            <label htmlFor="pack-title" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
               Pack title
             </label>
             <input
+              id="pack-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               style={{
@@ -845,6 +861,31 @@ export default function Page() {
             />
           </div>
 
+          <div>
+            <label htmlFor="card-quantity" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
+              Cards in this game (1–{MAX_CARDS_PER_PACK})
+            </label>
+            <input
+              id="card-quantity"
+              aria-describedby="quantity-tip"
+              value={qtyInput}
+              onChange={(e) => setQtyInput(e.target.value)}
+              inputMode="numeric"
+              style={{
+                width: "100%",
+                maxWidth: 220,
+                padding: 12,
+                borderRadius: 10,
+                border: "1px solid #d1d5db",
+                fontSize: 16,
+              }}
+            />
+            <p id="quantity-tip" style={{marginBottom:0,fontSize:13}}>Count cards, not players. Include any extras.</p>
+          </div>
+
+          <details>
+            <summary style={summaryStyle}>Customize words, banner &amp; sponsor</summary>
+            <div style={{marginTop:12,display:"grid",gap:12}}>
           <div>
             <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
               Sponsor name
@@ -906,28 +947,6 @@ export default function Page() {
           </div>
 
           <div>
-            <label htmlFor="card-quantity" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-              Cards in this game (1–{MAX_CARDS_PER_PACK})
-            </label>
-            <input
-              id="card-quantity"
-              aria-describedby="quantity-tip"
-              value={qtyInput}
-              onChange={(e) => setQtyInput(e.target.value)}
-              inputMode="numeric"
-              style={{
-                width: "100%",
-                maxWidth: 220,
-                padding: 12,
-                borderRadius: 10,
-                border: "1px solid #d1d5db",
-                fontSize: 16,
-              }}
-            />
-            <p id="quantity-tip" style={{marginBottom:0,fontSize:13}}>100 players with one card each? Enter 100. Count extra cards in the total.</p>
-          </div>
-
-          <div>
             <div
               style={{
                 display: "flex",
@@ -975,6 +994,8 @@ export default function Page() {
             </div>
           </div>
 
+            </div>
+          </details>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
             <button
               onClick={requestGeneration}
@@ -992,104 +1013,11 @@ export default function Page() {
               {checkingGame ? "Checking the current game…" : isGenerating ? "Saving the game…" : pack ? "Create a separate game…" : "Generate cards"}
             </button>
 
-            <button
-              onClick={manualDownloadPdf}
-              disabled={!pack || pdfBusy}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background: !pack ? "#9ca3af" : "white",
-                cursor: !pack ? "not-allowed" : "pointer",
-                minWidth: 180,
-              }}
-            >
-              {pdfBusy ? "Preparing PDF…" : "Download pack PDF"}
-            </button>
-
-            <button
-              onClick={downloadCsv}
-              disabled={!pack}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background: !pack ? "#9ca3af" : "white",
-                cursor: !pack ? "not-allowed" : "pointer",
-                minWidth: 220,
-              }}
-            >
-              Download CSV (Roster)
-            </button>
-
-            <button
-              onClick={downloadCardsJson}
-              disabled={!pack?.cardsPack?.packId}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background: !pack?.cardsPack?.packId ? "#9ca3af" : "white",
-                cursor: !pack?.cardsPack?.packId ? "not-allowed" : "pointer",
-                minWidth: 220,
-              }}
-            >
-              Download cards.json
-            </button>
-
-            <button
-              onClick={openSinglePicker}
-              disabled={!pack?.cardsPack?.cards?.length}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background: !pack?.cardsPack?.cards?.length ? "#9ca3af" : "white",
-                cursor: !pack?.cardsPack?.cards?.length ? "not-allowed" : "pointer",
-                minWidth: 220,
-              }}
-            >
-              Download 1 Card PDF
-            </button>
-
-            <button
-              onClick={openWinners}
-              disabled={!pack?.cardsPack?.packId && !pack?.requestKey}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background:
-                  !pack?.cardsPack?.packId && !pack?.requestKey ? "#9ca3af" : "white",
-                cursor:
-                  !pack?.cardsPack?.packId && !pack?.requestKey
-                    ? "not-allowed"
-                    : "pointer",
-                minWidth: 220,
-              }}
-            >
-              Digital Cards &amp; Winners
-            </button>
-
-            <a
-              href={pack?.requestKey ? `/caller?pack=${encodeURIComponent(pack.requestKey)}` : "/caller"}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background: "white",
-                textDecoration: "none",
-                color: "#111827",
-                display: "inline-block",
-              }}
-            >
-              Open Caller
-            </a>
           </div>
 
           {error ? (
             <div role="alert" style={{ marginTop: 10, color: "#b91c1c", fontWeight: 600 }}>
-              {error} {gameToEnd && <a href={`/caller?pack=${encodeURIComponent(gameToEnd)}`}>Open current Caller</a>}
+              {error} {gameToEnd && gameToEnd !== pack?.requestKey && <a href={`/caller?pack=${encodeURIComponent(gameToEnd)}`}>Open current Caller</a>}
             </div>
           ) : null}
           {info ? <div role="status" style={{ marginTop: 10, color: "#111827" }}>{info}</div> : null}

@@ -85,6 +85,14 @@ function resolveBestPackId(): string {
   return validPackId(lp) ? lp : validPackId(restoredPackId) ? restoredPackId : "";
 }
 
+const action: React.CSSProperties = {
+  minHeight:44,padding:"10px 14px",borderRadius:10,border:"1px solid #cbd5e1",background:"white",
+  color:"#111827",fontWeight:650,overflowWrap:"anywhere",
+};
+const primaryAction: React.CSSProperties = {...action,background:"#111827",borderColor:"#111827",color:"white"};
+const endAction: React.CSSProperties = {...action,background:"#fef2f2",borderColor:"#b91c1c",color:"#991b1b"};
+const row: React.CSSProperties = {display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"};
+
 export default function CallerPage() {
   const [endedAt,setEndedAt]=useState<number|null>(null);
   const [live,setLive]=useState<boolean|null>(null);
@@ -450,58 +458,21 @@ export default function CallerPage() {
         fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Arial",
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          gap: 10,
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: 12,
-        }}
-      >
-        <h1 style={{ margin: 0, fontSize: 40 }}>Caller</h1>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          <a
-            href="/?nosplash=1"
-            style={{
-              padding: "10px 14px",
-              borderRadius: 10,
-              border: "1px solid #111827",
-              background: "white",
-              textDecoration: "none",
-              color: "#111827",
-              display: "inline-block",
-            }}
-          >
-            Back to Generator
-          </a>
+      <header style={{marginBottom:16}}>
+        <h1 style={{margin:"0 0 8px",fontSize:34}}>Caller</h1>
+        <nav aria-label="Game navigation" style={row}>
+          <a href="/?nosplash=1">Generator</a>
+          <span aria-hidden="true">·</span>
+          <a href={winnersHref}>Digital Cards &amp; Winners</a>
+        </nav>
+        <p style={{fontSize:13,margin:"8px 0 0"}}>{gameTitle || packId}</p>
+      </header>
 
-          <a
-            href={winnersHref}
-            style={{
-              padding: "10px 14px",
-              borderRadius: 10,
-              border: "1px solid #111827",
-              background: "white",
-              textDecoration: "none",
-              color: "#111827",
-              display: "inline-block",
-            }}
-          >
-            Digital Cards &amp; Winners
-          </a>
-        </div>
-      </div>
+      {needsReload && <button type="button" style={action} onClick={()=>setRetry(n=>n+1)}>Reload calls</button>}
 
-      <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 12 }}>
-        {gameTitle && <strong>{gameTitle} · </strong>}Game ID: <b>{packId}</b>
-        <div>Share player links from Digital Cards &amp; Winners. This is the host screen.</div>
-        {needsReload && <button type="button" onClick={()=>setRetry(n=>n+1)}>Reload calls</button>}
-      </div>
-
-      {endedAt && <section style={{background:"#edf7ee",padding:14,borderRadius:12,marginBottom:16}}>
-        <strong>Game ended.</strong> The original card links still open. <a href="/?nosplash=1">Go to generator</a>
-      </section>}
+      {endedAt && <p role="status" style={{background:"#edf7ee",padding:12,borderRadius:10}}>
+        <strong>Game ended.</strong> The original cards and final calls are still available.
+      </p>}
       {winnerIds.length>0 && <section role="alert" style={{position:"sticky",top:8,zIndex:5,padding:16,marginBottom:16,borderRadius:14,border:"2px solid #a16207",background:"#fef3c7",color:"#422006",overflowWrap:"anywhere"}}>
         <h2 style={{margin:"0 0 6px"}}>{endedAt ? "Final bingo results" : "BINGO! Calling paused"}</h2>
         <p style={{margin:"0 0 8px"}}>{PATTERNS[pattern]}{called.at(-1)?` • Winning call: ${called.at(-1)}`:""}</p>
@@ -512,162 +483,67 @@ export default function CallerPage() {
           }
           return <li key={id}><strong>{name || "No name assigned"}</strong> <span>(Card {id})</span></li>;
         })}</ul>
-        <p style={{margin:0}}>Check card assignments in <a href={winnersHref}>Digital Cards &amp; Winners</a>. {!endedAt && "Open the next round to reuse these cards, or end the game to create a new pack."}</p>
+        {!endedAt && (!live || hostKey) && <>
+          <p>Reuse this pack for another round, or end the game to create a new pack.</p>
+          <div style={row}>
+            <button type="button" style={action} disabled={!!cannotDraw} onClick={resetGame}>Open next round</button>
+            {live && <button type="button" style={endAction} disabled={!!cannotDraw} onClick={() => void endGame()}>End Game</button>}
+          </div>
+        </>}
       </section>}
-      <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
-        <div style={{ display: "grid", gap: 14 }}>
-          {live && <label style={{display:"grid",gap:6,fontWeight:700,maxWidth:300}}>Winning pattern
-            <select value={pattern} disabled={!!cannotDraw || called.length>0} onChange={e=>{
+      <section style={{border:"1px solid #e5e7eb",borderRadius:12,padding:16,display:"grid",gap:14}}>
+        {!endedAt && winnerIds.length===0 && <>
+          {live && called.length===0 && <label style={{display:"grid",gap:6,fontWeight:700,maxWidth:300}}>Winning pattern
+            <select value={pattern} disabled={!!cannotDraw} onChange={e=>{
               if(!isPattern(e.target.value)) return;
               setError("");
               void saveProgress({packId,pool:poolItems,remaining,called,lastBatch,savedAt:Date.now()},"Winning pattern updated.",e.target.value);
-            }} style={{padding:10,maxWidth:"100%"}}>
+            }} style={{padding:10,maxWidth:"100%",fontSize:16}}>
               {Object.entries(PATTERNS).map(([id,label])=><option key={id} value={id}>{label}</option>)}
             </select>
-            <span style={{fontSize:12,fontWeight:400}}>Choose before calling. The pattern locks on the first call.</span>
           </label>}
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: 6 }}>Draw count (per click)</div>
-            <input
-              value={drawCountInput}
-              onChange={(e) => setDrawCountInput(e.target.value)}
-              onBlur={onDrawCountBlur}
-              inputMode="numeric"
-              placeholder="10"
-              style={{
-                width: 180,
-                padding: 12,
-                borderRadius: 10,
-                border: "1px solid #d1d5db",
-                fontSize: 16,
-              }}
-            />
-            <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>Min 1, max 50</div>
-          </div>
+          {live && called.length>0 && <div>Pattern: <strong>{PATTERNS[pattern]}</strong></div>}
+          <div>{remaining.length} remaining · {called.length} called</div>
+          <button type="button" onClick={openConfirmNextDraw} disabled={!remaining.length || !!cannotDraw}
+            style={{...primaryAction,justifySelf:"start",minWidth:150,opacity:!remaining.length || cannotDraw ? .55 : 1}}>Next draw</button>
+        </>}
 
-          <div style={{ fontSize: 20, fontWeight: 700 }}>
-            Remaining: {remaining.length} | Called: {called.length}
-          </div>
+        {!endedAt && statusMsg && <div role="status" style={{fontSize:13,color:"#475569"}}>{statusMsg}</div>}
+        {error && <div role="alert" style={{color:"#b91c1c",fontWeight:700}}>{error}</div>}
 
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <button
-              onClick={openConfirmNextDraw}
-              disabled={!remaining.length || !!cannotDraw || winnerIds.length>0}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background: "#111827",
-                color: "white",
-                cursor: "pointer",
-                minWidth: 220,
-              }}
-            >
-              Next draw
-            </button>
-
-            <button
-              onClick={undoLastBatch}
-              disabled={!lastBatch.length || !!cannotDraw}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #111827",
-                background: !lastBatch.length ? "#9ca3af" : "white",
-                cursor: !lastBatch.length ? "not-allowed" : "pointer",
-                minWidth: 220,
-              }}
-            >
-              Undo last batch
-            </button>
-
-            <button
-              onClick={resetGame}
-              disabled={!!cannotDraw}
-              style={{
-                padding: "12px 16px",
-                borderRadius: 12,
-                border: "1px solid #b91c1c",
-                background: "white",
-                color: "#b91c1c",
-                cursor: "pointer",
-                minWidth: 220,
-              }}
-            >
-              {winnerIds.length ? "Open next round" : "Reset game"}
-            </button>
-            {live && hostKey && !endedAt &&
-              <button type="button" onClick={() => void endGame()} disabled={!!cannotDraw}
-                style={{padding:"12px 16px",borderRadius:12,border:"1px solid #b91c1c",background:"#fef2f2",color:"#991b1b",fontWeight:700}}>
-                End Game
-              </button>}
-          </div>
-
-          <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>
-            Last saved on this browser: <b>{formatSavedAt(lastSavedAt)}</b>
-            <details style={{marginTop:8}}>
-              <summary>Move this game to another device</summary>
-              {live ? <p>Use your private host link from the Generator on another device. Live calls follow the game automatically.</p> :
-                <p>Download the progress file. On the other device, open this same Caller link and import the file.</p>}
-              <button type="button" onClick={exportProgress}>Download progress</button>{" "}
-              <label>Import progress <input type="file" disabled={!!cannotDraw} accept=".json,application/json" onChange={e=>{
-                const file=e.target.files?.[0];e.currentTarget.value="";if(file) void importProgress(file);
-              }} /></label>
+        {(!endedAt && (!live || hostKey)) && <details>
+          <summary style={{cursor:"pointer",fontWeight:650}}>More caller tools</summary>
+          <div style={{display:"grid",gap:12,marginTop:12}}>
+            <label style={{display:"grid",gap:4,maxWidth:220}}>Draw count (per click)
+              <input value={drawCountInput} onChange={e=>setDrawCountInput(e.target.value)} onBlur={onDrawCountBlur}
+                inputMode="numeric" style={{padding:10,borderRadius:9,border:"1px solid #cbd5e1",fontSize:16}} />
+              <small>1 to 50</small>
+            </label>
+            <div style={row}>
+              <button type="button" style={action} onClick={undoLastBatch} disabled={!lastBatch.length || !!cannotDraw}>Undo last batch</button>
+              {!winnerIds.length && <button type="button" style={action} onClick={resetGame} disabled={!!cannotDraw}>Reset round</button>}
+              {live && !winnerIds.length && <button type="button" style={endAction} onClick={() => void endGame()} disabled={!!cannotDraw}>End Game</button>}
+            </div>
+            {!live && <div>
+              <label style={{display:"grid",gap:5}}>Caller pool ({uniqueCount} items)
+                <textarea value={poolText} onChange={e=>setPoolText(e.target.value)} rows={6}
+                  style={{width:"100%",padding:10,border:"1px solid #cbd5e1",borderRadius:9,fontSize:16}}/>
+              </label>
+              <button type="button" style={action} onClick={handleSavePoolAndReshuffle} disabled={!!cannotDraw}>Save pool and reshuffle</button>
+            </div>}
+            <details>
+              <summary style={{cursor:"pointer"}}>Progress backup</summary>
+              <p style={{fontSize:13}}>Last saved on this browser: {formatSavedAt(lastSavedAt)}.</p>
+              {live ? <p style={{fontSize:13}}>To call from another device, copy the private host link from the Generator.</p> : null}
+              <button type="button" style={action} onClick={exportProgress}>Download progress</button>
+              {!live && <label style={{display:"grid",gap:5,marginTop:8}}>Import progress
+                <input type="file" disabled={!!cannotDraw} accept=".json,application/json" onChange={e=>{
+                  const file=e.target.files?.[0];e.currentTarget.value="";if(file) void importProgress(file);
+                }} />
+              </label>}
             </details>
           </div>
-
-          <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 18 }}>
-                  Caller pool (one per line). Items: {uniqueCount}
-                </div>
-                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-                  The active draw deck only changes when you save and reshuffle.
-                </div>
-              </div>
-
-              <button
-                onClick={handleSavePoolAndReshuffle}
-                disabled={!!cannotDraw}
-                style={{
-                  padding: "10px 14px",
-                  borderRadius: 10,
-                  border: "1px solid #111827",
-                  background: "white",
-                  cursor: "pointer",
-                  minWidth: 220,
-                }}
-              >
-                Save pool and reshuffle
-              </button>
-            </div>
-
-            <textarea
-              value={poolText}
-              onChange={(e) => setPoolText(e.target.value)}
-              rows={10}
-              style={{
-                marginTop: 10,
-                width: "100%",
-                borderRadius: 10,
-                border: "1px solid #d1d5db",
-                padding: 12,
-                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                fontSize: 14,
-              }}
-            />
-
-            {statusMsg ? (
-              <div style={{ marginTop: 10, border: "1px solid #e5e7eb", borderRadius: 12, padding: 12, background: "#fff" }}>
-                {statusMsg}
-              </div>
-            ) : null}
-
-            {error ? (
-              <div style={{ marginTop: 10, color: "#b91c1c", fontWeight: 700 }}>{error}</div>
-            ) : null}
-          </div>
+        </details>}
 
           <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 14 }}>
             <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 10 }}>Called items (latest first)</div>
@@ -683,8 +559,7 @@ export default function CallerPage() {
               )}
             </div>
           </div>
-        </div>
-      </div>
+      </section>
 
       {/* confirm modal */}
       {confirmOpen ? (
