@@ -203,9 +203,9 @@ export default function WinnersPage({
   params: Promise<{ packId: string }>;
 }) {
   const route=use(params);
-  const live=useLiveCalls(route.packId);
-  const synced=live.status==="connected" || (live.status==="reconnecting" && live.called.length>0);
   const [hostKey,setHostKey]=useState("");
+  const live=useLiveCalls(route.packId,hostKey);
+  const synced=live.status==="connected" || (live.status==="reconnecting" && live.called.length>0);
   const [syncedNames,setSyncedNames]=useState<Record<string,string>>({});
   const [savingName,setSavingName]=useState("");
   const [nameStatus,setNameStatus]=useState("");
@@ -324,6 +324,10 @@ export default function WinnersPage({
 
   const called = synced ? live.called : callerState?.called || [];
   const remaining = callerState?.remaining || [];
+  const roundWins=live.roundWins || [];
+  const numberedCards=new Map<string,number>();
+  roundWins.forEach((round,index)=>round.winners.forEach(winner=>numberedCards.set(winner.cardId,index+1)));
+  const hasOlderWins=live.retiredIds.some(id=>!numberedCards.has(id));
   const savedAt = callerState?.savedAt ?? null;
 
   const rows = useMemo(() => {
@@ -488,6 +492,20 @@ export default function WinnersPage({
         </div>
       </div>
 
+          {live.roundWins !== null && <section aria-label="Round winners" style={{margin:"12px 0",padding:12,background:"#eef6ef",borderRadius:10,overflowWrap:"anywhere"}}>
+            <strong>Round winners</strong>
+            {hasOlderWins && <p>Some wins happened before round order was recorded. Those cards are still marked in the list below.</p>}
+            {roundWins.length>0 && <ol style={{margin:"8px 0",paddingLeft:22}}>
+              {roundWins.map((round,index)=><li key={index} aria-label={`${hasOlderWins?"Recorded round":"Round"} ${index+1}`} style={{marginBottom:8}}>
+                <b>{hasOlderWins?"Recorded round":"Round"} {index+1}{round.winners.length>1?" (tie)":""}</b>
+                <ul style={{paddingLeft:19}}>{round.winners.map(w=><li key={w.cardId}>
+                  {w.name ? <>{w.name} · </> : null}<a href={`/card/${encodeURIComponent(packId || route.packId)}/${encodeURIComponent(w.cardId)}`}>Card {w.cardId}</a>
+                </li>)}</ul>
+              </li>)}
+            </ol>}
+            {!live.endedAt && <p style={{marginBottom:0,fontSize:13}}>A winner is recorded when you open the next round or end the game.</p>}
+            {live.endedAt && !roundWins.length && <p style={{marginBottom:0}}>No round order was recorded for this game. See the cards below for any known winners.</p>}
+          </section>}
       {/* Copy box */}
       {activeCopyUrl ? (
         <div
@@ -658,7 +676,8 @@ export default function WinnersPage({
                   updatedAt: 0,
                 };
                 const doneText =
-                  live.retiredIds.includes(card.id) ? "Won an earlier round (out)" :
+                  live.retiredIds.includes(card.id) ?
+                    (numberedCards.has(card.id) ? `Won ${hasOlderWins ? "recorded round" : "Round"} ${numberedCards.get(card.id)} (out)` : "Won an earlier round (out)") :
                   live.winnerIds.includes(card.id) ? `${PATTERNS[live.pattern]} winner` :
                   hits >= 24 ? "Complete (24/24)" : `Not complete yet (${hits}/24)`;
 

@@ -4,10 +4,20 @@ export const PATTERNS = {
 } as const;
 export type Pattern = keyof typeof PATTERNS;
 export const isPattern = (x:unknown): x is Pattern => typeof x==="string" && Object.hasOwn(PATTERNS,x);
+export type RoundWin = {winners:{cardId:string;name?:string}[]};
+
+export function recordRoundWin(previous:RoundWin[], winnerIds:string[], winnerNames:Record<string,string>):RoundWin[] {
+  if(!winnerIds.length) return previous;
+  return [...previous,{winners:[...new Set(winnerIds)].map(cardId=>({
+    cardId,...(winnerNames[cardId]?{name:winnerNames[cardId]}:{}),
+  }))}];
+}
+
 export type CallSnapshot = {
   enabled:boolean; called:string[]; revision:number; winnerIds:string[];
   endedAt?:number | null;
   retiredIds?:string[];
+  roundWins?:RoundWin[];
   pattern:Pattern; winnerNames?:Record<string,string>;
 };
 

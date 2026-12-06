@@ -1,7 +1,7 @@
 import {readHostKey,hasHostKey} from "@/lib/liveHostAuth";
 import {getDb} from "@/lib/firebaseAdmin";
 import {validPackId} from "@/lib/hostSession";
-import {eligibleCards,firstPattern,isPattern,validCalls,type StoredCard} from "@/lib/liveCalls";
+import {eligibleCards,firstPattern,isPattern,recordRoundWin,validCalls,type StoredCard} from "@/lib/liveCalls";
 import {CENTER_LABEL} from "@/lib/bingo";
 
 export const runtime = "nodejs";
@@ -18,9 +18,11 @@ export async function GET(req:Request,{params}:Context) {
   if (!validPackId(packId)) return Response.json({error:"Game not found."},{status:404,headers:mutable});
   try {
     const round=(await roundRef(packId).get()).data();
-    const headers=new URL(req.url).searchParams.get("fresh")==="1"?mutable:cachePublic;
+    const key=readHostKey(req);
+    const isHost=!!(key && round && hasHostKey(key,round.hostHash));
+    const headers=key || new URL(req.url).searchParams.get("fresh")==="1"?mutable:cachePublic;
     // Existing packs never had a host key; their cards still work manually.
-    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {},endedAt:round.endedAt || null,retiredIds:round.retiredIds || []}:
+    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {},endedAt:round.endedAt || null,retiredIds:round.retiredIds || [],...(isHost?{roundWins:round.roundWins || []}:{})}:
       {enabled:false,called:[],revision:0,winnerIds:[],pattern:"blackout",winnerNames:{}},{headers});
   } catch {
     return Response.json({error:"Live calls are temporarily unavailable."},{status:503,headers:mutable});
@@ -51,7 +53,8 @@ export async function PUT(req:Request,{params}:Context) {
       if(body.endGame === true){
         const endedAt=Date.now();
         const revision=round.revision+1;
-        tx.update(ref,{endedAt,revision});
+        const roundWins=recordRoundWin(round.roundWins || [],round.winnerIds || [],round.winnerNames || {});
+        tx.update(ref,{endedAt,revision,roundWins});
         return {status:200,endedAt,revision};
       }
       if(body.nextRound===true){
@@ -63,7 +66,8 @@ export async function PUT(req:Request,{params}:Context) {
         if(!eligibleCards(cards,retiredIds,names).length)
           return {status:422,error:"No eligible cards are left. End Game to keep the result and make a fresh pack."};
         const revision=round.revision+1;
-        tx.update(ref,{retiredIds,called:[],winnerIds:[],winnerNames:{},revision});
+        const roundWins=recordRoundWin(round.roundWins || [],round.winnerIds,round.winnerNames || {});
+        tx.update(ref,{retiredIds,called:[],winnerIds:[],winnerNames:{},revision,roundWins});
         return {status:200,retiredIds,called:[],winnerIds:[],winnerNames:{},revision,pattern:round.pattern};
       }
       if(!validCalls(body.called,round.allowed)) return {status:400,error:"Calls must match this game’s squares, with no duplicates."};

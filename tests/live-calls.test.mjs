@@ -51,3 +51,12 @@ test('a winning card retires without removing another card held by the same play
   assert.deepEqual(eligibleCards(cards,['a1','a2','b1'],names),[]);
   assert.deepEqual(eligibleCards(cards,['a1']).map(card=>card.id),['a2','b1','not-issued']);
 });
+
+test('winner history preserves order, ties and the name saved when each round ends', async ()=>{
+  const {recordRoundWin}=await import('../lib/liveCalls.ts');
+  const first=recordRoundWin([],['x'],{x:'Old nickname'});
+  const second=recordRoundWin(first,['y','z'],{y:'New nickname'});
+  assert.deepEqual(second,[{winners:[{cardId:'x',name:'Old nickname'}]},{winners:[{cardId:'y',name:'New nickname'},{cardId:'z'}]}]);
+  assert.equal(first.length,1);
+  assert.equal(recordRoundWin(second,[],{}),second);
+});
