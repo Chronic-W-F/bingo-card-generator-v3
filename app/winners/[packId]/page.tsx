@@ -335,8 +335,8 @@ export default function WinnersPage({
   }, [pack, called]);
 
   const completedCount = useMemo(() => {
-    return rows.filter((r) => r.hits >= 24).length;
-  }, [rows]);
+    return rows.filter((r) => r.hits >= 24 && !live.retiredIds.includes(r.card.id)).length;
+  }, [rows,live.retiredIds]);
 
   async function copyText(text: string) {
     try {
@@ -658,6 +658,7 @@ export default function WinnersPage({
                   updatedAt: 0,
                 };
                 const doneText =
+                  live.retiredIds.includes(card.id) ? "Won an earlier round (out)" :
                   live.winnerIds.includes(card.id) ? `${PATTERNS[live.pattern]} winner` :
                   hits >= 24 ? "Complete (24/24)" : `Not complete yet (${hits}/24)`;
 

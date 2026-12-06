@@ -97,6 +97,7 @@ export default function CallerPage() {
   const [endedAt,setEndedAt]=useState<number|null>(null);
   const [live,setLive]=useState<boolean|null>(null);
   const [hostKey,setHostKey]=useState("");
+  const [retiredIds,setRetiredIds]=useState<string[]>([]);
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
   const [winnerNames,setWinnerNames]=useState<Record<string,string>>({});
   const [pattern,setPattern]=useState<Pattern>("blackout");
@@ -187,6 +188,7 @@ export default function CallerPage() {
       setLive(liveData.enabled);setHostKey(key);
       setEndedAt(liveData.endedAt || null);
       setWinnerIds(liveData.winnerIds || []);
+      setRetiredIds(liveData.retiredIds || []);
       setWinnerNames(liveData.winnerNames || {});
       setPattern(isPattern(liveData.pattern)?liveData.pattern:"blackout");
       setDrawCountInput(liveData.enabled ? "1" : "10");
@@ -214,7 +216,7 @@ export default function CallerPage() {
     }
   }
 
-  async function saveProgress(state:CallerState, success:string, selected?:Pattern) {
+  async function saveProgress(state:CallerState, success:string, selected?:Pattern, nextRound=false) {
     if(cannotDraw || mutationInFlight.current) return;
     if(live) {
       mutationInFlight.current=true;
@@ -223,16 +225,17 @@ export default function CallerPage() {
       try {
         const result=await fetch(`/api/packs/${encodeURIComponent(packId)}/calls`,{
           method:"PUT",headers:{"Content-Type":"application/json",Authorization:`Bearer ${hostKey}`},
-          body:JSON.stringify({called:state.called,revision:revision.current,pattern:selected}),signal:AbortSignal.timeout(10000),
+          body:JSON.stringify({called:state.called,revision:revision.current,pattern:selected,nextRound}),signal:AbortSignal.timeout(10000),
         });
         const body=await result.json();
         if(!result.ok){
           const error=new Error(body.error||"Couldn’t confirm what players received.");
-          if(result.status===409 && String(body.error).startsWith("Approve or name")) error.name="LobbyError";
+          if(result.status===422) error.name="CardEligibilityError";
           throw error;
         }
         revision.current=body.revision;
         setWinnerIds(body.winnerIds || []);
+        setRetiredIds(body.retiredIds || []);
         setWinnerNames(body.winnerNames || {});
         if(isPattern(body.pattern)) setPattern(body.pattern);
         if(Array.isArray(body.called) && body.called.length < state.called.length){
@@ -243,7 +246,7 @@ export default function CallerPage() {
         }
       } catch(error) {
         setStatusMsg("");
-        setNeedsReload(!(error instanceof Error && error.name==="LobbyError"));
+        setNeedsReload(!(error instanceof Error && error.name==="CardEligibilityError"));
         setError(error instanceof Error && error.name!=="TimeoutError"?error.message:"Couldn’t confirm the update. Reload calls before continuing.");
         return;
       } finally {mutationInFlight.current=false;setSyncing(false);}
@@ -406,7 +409,9 @@ export default function CallerPage() {
       return;
     }
 
-    if (called.length && !window.confirm("Clear all calls and reshuffle this game?")) return;
+    const nextRound=live===true && winnerIds.length>0;
+    const prompt=nextRound ? "Open the next round? The winning cards will sit out for the rest of this game. All other cards and links stay the same." : "Clear all calls and reshuffle this game?";
+    if (called.length && !window.confirm(prompt)) return;
     const reshuffled = shuffle(poolItems);
 
     const nextState: CallerState = {
@@ -418,7 +423,7 @@ export default function CallerPage() {
       lastBatch: [],
     };
 
-    void saveProgress(nextState,"Game reset and reshuffled.");
+    void saveProgress(nextState,nextRound ? "Next round opened. Winning cards are retired." : "Round reset and reshuffled.",undefined,nextRound);
   }
 
   // Clamp only on blur (mobile-friendly)
@@ -484,7 +489,7 @@ export default function CallerPage() {
           return <li key={id}><strong>{name || "No name assigned"}</strong> <span>(Card {id})</span></li>;
         })}</ul>
         {!endedAt && (!live || hostKey) && <>
-          <p>Reuse this pack for another round, or end the game to create a new pack.</p>
+          <p>Open another round with the same pack. The winning cards sit out; all other cards can still win.</p>
           <div style={row}>
             <button type="button" style={action} disabled={!!cannotDraw} onClick={resetGame}>Open next round</button>
             {live && <button type="button" style={endAction} disabled={!!cannotDraw} onClick={() => void endGame()}>End Game</button>}
@@ -503,7 +508,7 @@ export default function CallerPage() {
             </select>
           </label>}
           {live && called.length>0 && <div>Pattern: <strong>{PATTERNS[pattern]}</strong></div>}
-          <div>{remaining.length} remaining · {called.length} called</div>
+          <div>{remaining.length} remaining · {called.length} called{retiredIds.length>0 && ` · ${retiredIds.length} winning card${retiredIds.length===1?"":"s"} retired`}</div>
           <button type="button" onClick={openConfirmNextDraw} disabled={!remaining.length || !!cannotDraw}
             style={{...primaryAction,justifySelf:"start",minWidth:150,opacity:!remaining.length || cannotDraw ? .55 : 1}}>Next draw</button>
         </>}

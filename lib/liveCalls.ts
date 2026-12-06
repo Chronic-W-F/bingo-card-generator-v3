@@ -7,6 +7,7 @@ export const isPattern = (x:unknown): x is Pattern => typeof x==="string" && Obj
 export type CallSnapshot = {
   enabled:boolean; called:string[]; revision:number; winnerIds:string[];
   endedAt?:number | null;
+  retiredIds?:string[];
   pattern:Pattern; winnerNames?:Record<string,string>;
 };
 
@@ -27,7 +28,13 @@ export function cellHighlight(called: boolean, manual: boolean, free: boolean) {
   return called ? "called" : free || manual ? "marked" : "none";
 }
 
-type StoredCard = {id: string; gridFlat: string[]; size: number};
+// Eligibility belongs to the card ID, never to the player's display name.
+export function eligibleCards<T extends {id:string}>(cards:T[], retiredIds:string[], names?:Record<string,string>) {
+  const retired=new Set(retiredIds);
+  return cards.filter(card => !retired.has(card.id) && (!names || Object.hasOwn(names,card.id)));
+}
+
+export type StoredCard = {id: string; gridFlat: string[]; size: number};
 
 function shapes(size:number, pattern:Pattern):number[][] {
   const row=Array.from({length:size},(_,i)=>i);

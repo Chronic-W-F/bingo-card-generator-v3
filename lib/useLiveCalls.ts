@@ -7,6 +7,7 @@ export function useLiveCalls(packId:string) {
   const [status,setStatus]=useState<Status>("checking");
   const [called,setCalled]=useState<string[]>([]);
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
+  const [retiredIds,setRetiredIds]=useState<string[]>([]);
   const [endedAt,setEndedAt]=useState<number|null>(null);
   const [pattern,setPattern]=useState<Pattern>("blackout");
   const [winnerNames,setWinnerNames]=useState<Record<string,string>>({});
@@ -14,6 +15,7 @@ export function useLiveCalls(packId:string) {
     setStatus("checking");
     setCalled([]);
     setEndedAt(null);
+    setRetiredIds([]);
     setWinnerIds([]);
     setWinnerNames({});
     setPattern("blackout");
@@ -37,6 +39,7 @@ export function useLiveCalls(packId:string) {
           latest=next.revision;
           setCalled(next.called);
           setEndedAt(next.endedAt || null);
+          setRetiredIds(Array.isArray(next.retiredIds)?next.retiredIds:[]);
           setWinnerIds(Array.isArray(next.winnerIds)?next.winnerIds:[]);
           setWinnerNames(next.winnerNames || {});
           setPattern(isPattern(next.pattern)?next.pattern:"blackout");
@@ -54,5 +57,5 @@ export function useLiveCalls(packId:string) {
     void poll();
     return ()=>{disposed=true;if(timer)clearTimeout(timer);document.removeEventListener("visibilitychange",onVisibility);};
   },[packId]);
-  return {status,called,winnerIds,winnerNames,pattern,endedAt};
+  return {status,called,winnerIds,winnerNames,pattern,endedAt,retiredIds};
 }

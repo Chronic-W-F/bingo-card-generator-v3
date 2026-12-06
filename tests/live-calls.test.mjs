@@ -41,3 +41,13 @@ test('all six patterns stop at their exact winning call',()=>{
   assert.deepEqual(result,{winnerIds:['first'],callCount:subset.length},pattern);
  }
 });
+
+test('a winning card retires without removing another card held by the same player', async ()=>{
+  const {eligibleCards}=await import('../lib/liveCalls.ts');
+  const cards=[{id:'a1'},{id:'a2'},{id:'b1'},{id:'not-issued'}];
+  const names={a1:'Alex',a2:'Alex',b1:'Blake'};
+  assert.deepEqual(eligibleCards(cards,['a1'],names).map(card=>card.id),['a2','b1']);
+  assert.deepEqual(eligibleCards(cards,['a1','a2'],names).map(card=>card.id),['b1']);
+  assert.deepEqual(eligibleCards(cards,['a1','a2','b1'],names),[]);
+  assert.deepEqual(eligibleCards(cards,['a1']).map(card=>card.id),['a2','b1','not-issued']);
+});

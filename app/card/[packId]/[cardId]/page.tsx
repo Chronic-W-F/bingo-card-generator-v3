@@ -268,6 +268,9 @@ export default function CardPage({
           </button>
         </div>
 
+        {live.retiredIds.includes(cardId) && <p role="status" style={{marginTop:12,fontWeight:700}}>
+          This card already won and is out of the remaining rounds. Any other cards you have are still eligible unless they have also won.
+        </p>}
         {live.endedAt && <p role="status" style={{marginTop:12,fontWeight:700}}>Game ended. This card shows the final calls.</p>}
         {live.winnerIds.length > 0 && <div role="alert" style={{position:"sticky",top:8,zIndex:10,marginTop:12,padding:14,border:"2px solid #ffcb69",borderRadius:14,background:"#362603",color:"#fff",overflowWrap:"anywhere"}}>
           <strong>{live.winnerIds.includes(cardId) ? "BINGO! You won!" : "BINGO! We have a winner!"}</strong>
