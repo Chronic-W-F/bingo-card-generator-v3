@@ -43,7 +43,7 @@ export async function GET(
     if (!cardId && !caller) {
       const round = (await packRef.collection("live").doc("round").get()).data();
       const host = readHostKey(_req);
-      if (round?.lobbyEnabled && (!host || !hasHostKey(host,round.hostHash))) {
+      if ((round?.lobbyEnabled || round?.bundleMode) && (!host || !hasHostKey(host,round.hostHash))) {
         return NextResponse.json({ok:false,error:"Use your player card link or the private host link."},{status:403,headers:{"Cache-Control":"private, no-store"}});
       }
     }

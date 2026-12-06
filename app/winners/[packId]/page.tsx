@@ -1,6 +1,7 @@
 // app/winners/[packId]/page.tsx
 "use client";
 
+import {CardBundles} from "./CardBundles";
 import {PlayerRequests} from "./PlayerRequests";
 import {hostKeyName,PATTERNS} from "@/lib/liveCalls";
 import {useLiveCalls} from "@/lib/useLiveCalls";
@@ -339,8 +340,8 @@ export default function WinnersPage({
   }, [pack, called]);
 
   const completedCount = useMemo(() => {
-    return rows.filter((r) => r.hits >= 24 && !live.retiredIds.includes(r.card.id)).length;
-  }, [rows,live.retiredIds]);
+    return rows.filter((r) => r.hits >= 24 && !live.retiredIds.includes(r.card.id) && (!live.bundleCardIds || live.bundleCardIds.includes(r.card.id))).length;
+  }, [rows,live.retiredIds,live.bundleCardIds]);
 
   async function copyText(text: string) {
     try {
@@ -400,7 +401,11 @@ export default function WinnersPage({
         fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Arial",
       }}
     >
-      {hostKey && <PlayerRequests packId={packId} hostKey={hostKey} onChange={refreshNames}/>}
+      {hostKey && <CardBundles packId={packId} hostKey={hostKey} onChange={refreshNames}/>}
+      {hostKey && <details>
+        <summary>Shared lobby (optional)</summary>
+        <PlayerRequests packId={packId} hostKey={hostKey} onChange={refreshNames}/>
+      </details>}
       {hostKey && <p>Use a game nickname for each manually shared card. Tap <strong>Save name</strong> so Joe and the players can see that nickname if the card wins.</p>}
       {nameStatus && <p role="status">{nameStatus}</p>}
       <div
@@ -676,6 +681,7 @@ export default function WinnersPage({
                   updatedAt: 0,
                 };
                 const doneText =
+                  live.bundleCardIds && !live.bundleCardIds.includes(card.id) ? "Not issued (ineligible)" :
                   live.retiredIds.includes(card.id) ?
                     (numberedCards.has(card.id) ? `Won ${hasOlderWins ? "recorded round" : "Round"} ${numberedCards.get(card.id)} (out)` : "Won an earlier round (out)") :
                   live.winnerIds.includes(card.id) ? `${PATTERNS[live.pattern]} winner` :

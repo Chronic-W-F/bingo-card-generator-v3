@@ -22,7 +22,7 @@ export async function GET(req:Request,{params}:Context) {
     const isHost=!!(key && round && hasHostKey(key,round.hostHash));
     const headers=key || new URL(req.url).searchParams.get("fresh")==="1"?mutable:cachePublic;
     // Existing packs never had a host key; their cards still work manually.
-    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {},endedAt:round.endedAt || null,retiredIds:round.retiredIds || [],...(isHost?{roundWins:round.roundWins || []}:{})}:
+    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {},endedAt:round.endedAt || null,retiredIds:round.retiredIds || [],bundleMode:!!round.bundleMode,bundleLocked:!!round.bundleLocked,bundledCount:round.bundleCardIds?.length || 0,...(isHost?{roundWins:round.roundWins || [],...(round.bundleMode?{bundleCardIds:round.bundleCardIds || []}:{})}:{})}:
       {enabled:false,called:[],revision:0,winnerIds:[],pattern:"blackout",winnerNames:{}},{headers});
   } catch {
     return Response.json({error:"Live calls are temporarily unavailable."},{status:503,headers:mutable});
@@ -63,7 +63,7 @@ export async function PUT(req:Request,{params}:Context) {
         const retiredIds=[...new Set<string>([...(round.retiredIds || []),...round.winnerIds])];
         const cards=(await tx.get(ref.parent.parent!)).data()?.cards || [];
         const names=round.lobbyEnabled ? ((await tx.get(ref.parent.doc("assignments"))).data()?.names || {}) : undefined;
-        if(!eligibleCards(cards,retiredIds,names).length)
+        if(!eligibleCards(cards.filter((card:StoredCard)=>!round.bundleMode || round.bundleCardIds?.includes(card.id)),retiredIds,names).length)
           return {status:422,error:"No eligible cards are left. End Game to keep the result and make a fresh pack."};
         const revision=round.revision+1;
         const roundWins=recordRoundWin(round.roundWins || [],round.winnerIds,round.winnerNames || {});
@@ -80,13 +80,15 @@ export async function PUT(req:Request,{params}:Context) {
       const pack = body.called.length ? (await tx.get(packRef)).data() : null;
       const retiredIds:string[]=round.retiredIds || [];
       const names = body.called.length ? (await tx.get(ref.parent.doc("assignments"))).data()?.names || {} : {};
-      const cards=eligibleCards<StoredCard>(pack?.cards || [],retiredIds,round.lobbyEnabled ? names : undefined);
+      const issued=new Set<string>(round.bundleCardIds || []);
+      const cards=eligibleCards<StoredCard>((pack?.cards || []).filter((card:StoredCard)=>!round.bundleMode || issued.has(card.id)),retiredIds,round.lobbyEnabled ? names : undefined);
       if(body.called.length && !cards.length) return {status:422,error:"No eligible cards. Approve or name a card that has not won, or end this game."};
       const {winnerIds,callCount} = firstPattern(cards,body.called,CENTER_LABEL,pattern);
       const called=body.called.slice(0,callCount);
       const winnerNames=Object.fromEntries(winnerIds.filter(id=>typeof names[id]==="string").map(id=>[id,names[id]]));
-      tx.update(ref,{called,revision,winnerIds,winnerNames,pattern});
-      return {status:200,revision,called,winnerIds,winnerNames,pattern,retiredIds};
+      const bundleLocked=!!(round.bundleLocked || (round.bundleMode && called.length));
+      tx.update(ref,{called,revision,winnerIds,winnerNames,pattern,...(round.bundleMode?{bundleLocked}:{})});
+      return {status:200,revision,called,winnerIds,winnerNames,pattern,retiredIds,bundleLocked,bundledCount:issued.size};
     });
     const {status,...data}=result;
     return Response.json(data,{status,headers:mutable});

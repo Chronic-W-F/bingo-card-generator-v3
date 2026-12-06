@@ -49,6 +49,7 @@ export async function PATCH(req:Request, {params}:Context) {
       const state=(await tx.get(round)).data();
       if(!hasHostKey(key,state?.hostHash)) return forbidden();
       if(state?.endedAt) return Response.json({error:"This game has ended."},{status:409});
+      if(state?.bundleCardIds?.includes(cardId)) return json({error:"This card uses the nickname from its private bundle."},409);
       if(state?.called?.length) return json({error:"Nicknames are locked until the next round."},409);
       const cardExists=(await tx.get(pack)).data()?.cards?.some((card:{id:string})=>card.id===cardId);
       if(!cardExists) return json({error:"That card is not part of this game."},404);

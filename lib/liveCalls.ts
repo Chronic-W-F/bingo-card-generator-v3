@@ -17,6 +17,7 @@ export type CallSnapshot = {
   enabled:boolean; called:string[]; revision:number; winnerIds:string[];
   endedAt?:number | null;
   retiredIds?:string[];
+  bundleMode?:boolean; bundleLocked?:boolean; bundledCount?:number; bundleCardIds?:string[];
   roundWins?:RoundWin[];
   pattern:Pattern; winnerNames?:Record<string,string>;
 };

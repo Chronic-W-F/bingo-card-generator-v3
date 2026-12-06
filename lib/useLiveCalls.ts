@@ -8,6 +8,7 @@ export function useLiveCalls(packId:string,hostKey="") {
   const [called,setCalled]=useState<string[]>([]);
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
   const [roundWins,setRoundWins]=useState<RoundWin[]|null>(null);
+  const [bundleCardIds,setBundleCardIds]=useState<string[]|null>(null);
   const [retiredIds,setRetiredIds]=useState<string[]>([]);
   const [endedAt,setEndedAt]=useState<number|null>(null);
   const [pattern,setPattern]=useState<Pattern>("blackout");
@@ -17,6 +18,7 @@ export function useLiveCalls(packId:string,hostKey="") {
     setCalled([]);
     setEndedAt(null);
     setRetiredIds([]);
+    setBundleCardIds(null);
     setRoundWins(null);
     setWinnerIds([]);
     setWinnerNames({});
@@ -45,6 +47,7 @@ export function useLiveCalls(packId:string,hostKey="") {
           setCalled(next.called);
           setEndedAt(next.endedAt || null);
           setRetiredIds(Array.isArray(next.retiredIds)?next.retiredIds:[]);
+          setBundleCardIds(Array.isArray(next.bundleCardIds)?next.bundleCardIds:null);
           setRoundWins(Array.isArray(next.roundWins)?next.roundWins:null);
           setWinnerIds(Array.isArray(next.winnerIds)?next.winnerIds:[]);
           setWinnerNames(next.winnerNames || {});
@@ -63,5 +66,5 @@ export function useLiveCalls(packId:string,hostKey="") {
     void poll();
     return ()=>{disposed=true;if(timer)clearTimeout(timer);document.removeEventListener("visibilitychange",onVisibility);};
   },[packId,hostKey]);
-  return {status,called,winnerIds,winnerNames,pattern,endedAt,retiredIds,roundWins};
+  return {status,called,winnerIds,winnerNames,pattern,endedAt,retiredIds,roundWins,bundleCardIds};
 }

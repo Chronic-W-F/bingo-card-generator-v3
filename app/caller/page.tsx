@@ -97,6 +97,8 @@ export default function CallerPage() {
   const [endedAt,setEndedAt]=useState<number|null>(null);
   const [live,setLive]=useState<boolean|null>(null);
   const [hostKey,setHostKey]=useState("");
+  const [bundledCount,setBundledCount]=useState(0);
+  const [bundleLocked,setBundleLocked]=useState(false);
   const [retiredIds,setRetiredIds]=useState<string[]>([]);
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
   const [winnerNames,setWinnerNames]=useState<Record<string,string>>({});
@@ -187,6 +189,7 @@ export default function CallerPage() {
       revision.current=liveData.revision;
       setLive(liveData.enabled);setHostKey(key);
       setEndedAt(liveData.endedAt || null);
+      setBundledCount(liveData.bundledCount || 0);setBundleLocked(!!liveData.bundleLocked);
       setWinnerIds(liveData.winnerIds || []);
       setRetiredIds(liveData.retiredIds || []);
       setWinnerNames(liveData.winnerNames || {});
@@ -236,6 +239,8 @@ export default function CallerPage() {
         revision.current=body.revision;
         setWinnerIds(body.winnerIds || []);
         setRetiredIds(body.retiredIds || []);
+        if(body.bundleLocked)setBundleLocked(true);
+        if(typeof body.bundledCount==="number")setBundledCount(body.bundledCount);
         setWinnerNames(body.winnerNames || {});
         if(isPattern(body.pattern)) setPattern(body.pattern);
         if(Array.isArray(body.called) && body.called.length < state.called.length){
@@ -508,6 +513,7 @@ export default function CallerPage() {
             </select>
           </label>}
           {live && called.length>0 && <div>Pattern: <strong>{PATTERNS[pattern]}</strong></div>}
+          {bundledCount>0 && <p style={{margin:0}}>{bundleLocked ? "Card list locked. Only issued bundle cards can win." : `${bundledCount} cards issued. The first call locks the list and leaves unissued cards out of play.`}</p>}
           <div>{remaining.length} remaining · {called.length} called{retiredIds.length>0 && ` · ${retiredIds.length} winning card${retiredIds.length===1?"":"s"} retired`}</div>
           <button type="button" onClick={openConfirmNextDraw} disabled={!remaining.length || !!cannotDraw}
             style={{...primaryAction,justifySelf:"start",minWidth:150,opacity:!remaining.length || cannotDraw ? .55 : 1}}>Next draw</button>
@@ -587,6 +593,7 @@ export default function CallerPage() {
               This will be saved under pack <b>{packId}</b>.
             </div>
 
+            {bundledCount>0 && !bundleLocked && <p>Starting now locks the issued cards. Cards that weren’t handed out can’t win.</p>}
             {!live && confirmPreview.length ? (
               <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 12, marginBottom: 12 }}>
                 <div style={{ fontWeight: 800, marginBottom: 6 }}>Preview (first up)</div>
