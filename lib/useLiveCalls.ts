@@ -1,16 +1,20 @@
 "use client";
 import {useEffect,useState} from "react";
-import type {CallSnapshot} from "./liveCalls";
+import {isPattern,type Pattern,type CallSnapshot} from "./liveCalls";
 type Status = "checking" | "connected" | "manual" | "reconnecting";
 
 export function useLiveCalls(packId:string) {
   const [status,setStatus]=useState<Status>("checking");
   const [called,setCalled]=useState<string[]>([]);
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
+  const [pattern,setPattern]=useState<Pattern>("blackout");
+  const [winnerNames,setWinnerNames]=useState<Record<string,string>>({});
   useEffect(()=>{
     setStatus("checking");
     setCalled([]);
     setWinnerIds([]);
+    setWinnerNames({});
+    setPattern("blackout");
     if(!packId) return;
     let disposed=false, inFlight=false, manual=false, latest=-1;
     let timer:ReturnType<typeof setTimeout> | undefined;
@@ -31,6 +35,8 @@ export function useLiveCalls(packId:string) {
           latest=next.revision;
           setCalled(next.called);
           setWinnerIds(Array.isArray(next.winnerIds)?next.winnerIds:[]);
+          setWinnerNames(next.winnerNames || {});
+          setPattern(isPattern(next.pattern)?next.pattern:"blackout");
         }
         setStatus("connected");
       } catch {
@@ -45,5 +51,5 @@ export function useLiveCalls(packId:string) {
     void poll();
     return ()=>{disposed=true;if(timer)clearTimeout(timer);document.removeEventListener("visibilitychange",onVisibility);};
   },[packId]);
-  return {status,called,winnerIds};
+  return {status,called,winnerIds,winnerNames,pattern};
 }

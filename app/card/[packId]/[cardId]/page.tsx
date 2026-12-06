@@ -4,7 +4,7 @@
 import React, { use,useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {useLiveCalls} from "@/lib/useLiveCalls";
-import {cellHighlight} from "@/lib/liveCalls";
+import {cellHighlight,PATTERNS} from "@/lib/liveCalls";
 import { getCompactIcon } from "@/lib/compactIcons";
 
 type BingoCard = {
@@ -243,7 +243,7 @@ export default function CardPage({
             <strong role="status">{live.status==="connected"?"Live calls connected":
               live.status==="manual"?"Manual card":"Checking live calls…"}</strong>
             {live.status==="reconnecting" && <p>Reconnecting. Your last highlights stay on the card.</p>}
-            {live.status==="connected" && <div>{live.called.length?`Latest call: ${live.called.at(-1)} · ${live.called.length} called`:"Waiting for the first call."}</div>}
+            {live.status==="connected" && <div><strong>Winning pattern: {PATTERNS[live.pattern]}</strong><br/>{live.called.length?`Latest call: ${live.called.at(-1)} · ${live.called.length} called`:"Waiting for the first call."}</div>}
             <div style={{fontSize:13,marginTop:4}}>{live.status==="manual"?
               "Tap squares to mark your card. This game was made before live calls.":
               "Gold squares are live calls. You can still tap squares to mark them yourself."}</div>
@@ -269,7 +269,7 @@ export default function CardPage({
 
         {live.winnerIds.length > 0 && <div role="alert" style={{position:"sticky",top:8,zIndex:10,marginTop:12,padding:14,border:"2px solid #ffcb69",borderRadius:14,background:"#362603",color:"#fff",overflowWrap:"anywhere"}}>
           <strong>{live.winnerIds.includes(cardId) ? "BINGO! You won!" : "BINGO! We have a winner!"}</strong>
-          <div>{live.winnerIds.length === 1 ? "Winning card: " : "Tied winning cards: "}{live.winnerIds.join(", ")}</div>
+          <div>{live.winnerIds.length === 1 ? "Winning card: " : "Tied winning cards: "}{[...new Set(live.winnerIds.map(id=>live.winnerNames[id] || `Card ${id}`))].join(", ")}</div>
         </div>}
         {/* Grid */}
         <div style={{ marginTop: 16 }}>

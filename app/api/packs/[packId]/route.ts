@@ -1,5 +1,6 @@
 // app/api/packs/[packId]/route.ts
 import { NextResponse } from "next/server";
+import {hasHostKey,readHostKey} from "@/lib/liveHostAuth";
 import {getDb} from "@/lib/firebaseAdmin";
 import {validPackId} from "@/lib/hostSession";
 
@@ -38,7 +39,15 @@ export async function GET(
 
     const db = getDb();
 
-    const snap = await db.collection("bingoPacks").doc(packId).get();
+    const packRef = db.collection("bingoPacks").doc(packId);
+    if (!cardId && !caller) {
+      const round = (await packRef.collection("live").doc("round").get()).data();
+      const host = readHostKey(_req);
+      if (round?.lobbyEnabled && (!host || !hasHostKey(host,round.hostHash))) {
+        return NextResponse.json({ok:false,error:"Use your player card link or the private host link."},{status:403,headers:{"Cache-Control":"private, no-store"}});
+      }
+    }
+    const snap = await packRef.get();
     if (!snap.exists) {
       return NextResponse.json(
         { ok: false, error: "Pack not found." },
@@ -78,7 +87,7 @@ export async function GET(
         cards: cardsExpanded,
         ...(cardId ? {} : {usedItems}),
       },
-    });
+    },{headers:{"Cache-Control":"private, no-store"}});
   } catch (e: any) {
     console.error("Pack read failed",e?.code || e?.name);
     return NextResponse.json(

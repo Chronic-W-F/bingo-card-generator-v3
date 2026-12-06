@@ -553,7 +553,8 @@ export default function Page() {
     try {
       if (pack.pdfBase64) downloadBase64Pdf(filename, pack.pdfBase64);
       else {
-        const response=await fetch(`/api/packs/${encodeURIComponent(pack.requestKey)}/pdf`,{signal:AbortSignal.timeout(65000),cache:"no-store"});
+        const key=localStorage.getItem(hostKeyName(pack.requestKey));
+        const response=await fetch(`/api/packs/${encodeURIComponent(pack.requestKey)}/pdf`,{signal:AbortSignal.timeout(65000),cache:"no-store",headers:key?{Authorization:`Bearer ${key}`}:undefined});
         if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf"))
           throw new Error("Couldn’t prepare the PDF. Your game is saved. Try again or download individual cards.");
         downloadBlob(filename,await response.blob());

@@ -1,4 +1,13 @@
-export type CallSnapshot = { enabled: boolean; called: string[]; revision: number; winnerIds: string[] };
+export const PATTERNS = {
+  across: "Across", line: "Any Line", x: "X", corners: "Four Corners",
+  border: "Black Hole (Outside Border)", blackout: "Blackout",
+} as const;
+export type Pattern = keyof typeof PATTERNS;
+export const isPattern = (x:unknown): x is Pattern => typeof x==="string" && Object.hasOwn(PATTERNS,x);
+export type CallSnapshot = {
+  enabled:boolean; called:string[]; revision:number; winnerIds:string[];
+  pattern:Pattern; winnerNames?:Record<string,string>;
+};
 
 export const hostKeyName = (packId: string) => `grower-bingo:host-key:${packId}`;
 
@@ -19,22 +28,40 @@ export function cellHighlight(called: boolean, manual: boolean, free: boolean) {
 
 type StoredCard = {id: string; gridFlat: string[]; size: number};
 
-// Harvest Heroes uses blackout. The earliest completing call wins, not the first phone to refresh.
-export function firstBlackoutCards(cards: StoredCard[], called: string[], freeLabel: string): string[] {
-  const order = new Map(called.map((label, index) => [label, index]));
-  let earliest = Infinity;
-  let winners: string[] = [];
-  for (const {id, gridFlat, size} of cards) {
-    if (gridFlat.length !== size * size || size < 3) continue;
-    let finish = -1;
-    for (let i = 0; i < gridFlat.length; i++) {
-      const label = gridFlat[i];
-      if (size % 2 === 1 && i === Math.floor(gridFlat.length / 2) && label === freeLabel) continue;
-      finish = Math.max(finish, order.get(label) ?? Infinity);
-    }
-    if (!Number.isFinite(finish) || finish < 0 || finish > earliest) continue;
-    if (finish < earliest) { earliest = finish; winners = []; }
-    winners.push(id);
+function shapes(size:number, pattern:Pattern):number[][] {
+  const row=Array.from({length:size},(_,i)=>i);
+  const rows=row.map(r=>row.map(c=>r*size+c));
+  const cols=row.map(c=>row.map(r=>r*size+c));
+  const diag=row.map(i=>i*size+i);
+  const anti=row.map(i=>i*size+size-1-i);
+  if(pattern==="across") return rows;
+  if(pattern==="line") return [...rows,...cols,diag,anti];
+  if(pattern==="x") return [[...new Set([...diag,...anti])]];
+  if(pattern==="corners") return [[0,size-1,size*(size-1),size*size-1]];
+  if(pattern==="border") return [rows.flat().filter(i=>i<size || i>=size*(size-1) || i%size===0 || i%size===size-1)];
+  return [rows.flat()];
+}
+
+// The earliest completing call wins, not the first phone to refresh.
+export function firstPattern(cards:StoredCard[],called:string[],freeLabel:string,pattern:Pattern) {
+  const order=new Map(called.map((label,index)=>[label,index]));
+  const masks=new Map<number,number[][]>();
+  let earliest=Infinity;
+  let winnerIds:string[]=[];
+  for(const {id,gridFlat,size} of cards){
+    if(size<3 || size>5 || gridFlat.length!==size*size) continue;
+    if(!masks.has(size)) masks.set(size,shapes(size,pattern));
+    const center=size%2===1?Math.floor(gridFlat.length/2):-1;
+    const required=masks.get(size)!;
+    const finish=Math.min(...required.map(mask=>Math.max(...mask.map(i=>
+      i===center&&gridFlat[i]===freeLabel ? -1 : order.get(gridFlat[i])??Infinity))));
+    if(!Number.isFinite(finish)||finish<0||finish>earliest) continue;
+    if(finish<earliest){earliest=finish;winnerIds=[];}
+    winnerIds.push(id);
   }
-  return winners;
+  return {winnerIds,callCount:winnerIds.length?earliest+1:called.length};
+}
+
+export function firstBlackoutCards(cards:StoredCard[],called:string[],freeLabel:string) {
+  return firstPattern(cards,called,freeLabel,"blackout").winnerIds;
 }

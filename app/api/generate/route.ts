@@ -1,5 +1,5 @@
 // app/api/generate/route.ts
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import {getDb} from "@/lib/firebaseAdmin";
 import React from "react";
@@ -104,6 +104,7 @@ export async function POST(req: Request) {
     }
 
     const cardsPack = createBingoPack(items, qty);
+    cardsPack.cards = cardsPack.cards.map(card=>({...card,id:randomUUID()}));
 
     const forcedPackId = newPackId();
     const forcedCreatedAt = Date.now();
@@ -147,7 +148,7 @@ export async function POST(req: Request) {
     batch.create(packRef.collection("live").doc("round"), {
       hostHash: createHash("sha256").update(hostKey).digest("hex"),
       allowed: firestorePack.usedItems,
-      called: [], winnerIds: [], revision: 0,
+      called: [], winnerIds: [], winnerNames: {}, revision: 0, pattern: "blackout",
     });
     await batch.commit();
 

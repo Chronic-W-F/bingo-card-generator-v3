@@ -23,3 +23,21 @@ test('called squares override manual marks and calls must come from the pack', (
   assert.equal(validCalls([first[0],first[0]],first),false);
   assert.equal(validCalls(['Wrong game'],first),false);
 });
+
+import {firstPattern,PATTERNS} from '../lib/liveCalls.ts';
+test('all six patterns stop at their exact winning call',()=>{
+ const cells=a.gridFlat;
+ const labels=indices=>indices.map(i=>cells[i]).filter(x=>x!==CENTER_LABEL);
+ const masks={
+  across:[0,1,2,3,4], line:[0,5,10,15,20], x:[0,4,6,8,12,16,18,20,24],
+  corners:[0,4,20,24], border:[0,1,2,3,4,5,9,10,14,15,19,20,21,22,23,24],
+  blackout:Array.from({length:25},(_,i)=>i),
+ };
+ assert.deepEqual(Object.keys(masks).sort(),Object.keys(PATTERNS).sort());
+ for(const [pattern,indices] of Object.entries(masks)){
+  const subset=labels(indices);
+  assert.deepEqual(firstPattern([a],subset.slice(0,-1),CENTER_LABEL,pattern).winnerIds,[],pattern);
+  const result=firstPattern([a],[...subset,...first.filter(x=>!subset.includes(x))],CENTER_LABEL,pattern);
+  assert.deepEqual(result,{winnerIds:['first'],callCount:subset.length},pattern);
+ }
+});

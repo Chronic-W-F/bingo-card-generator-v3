@@ -3,7 +3,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import {hostKeyName,sameCalls,type CallSnapshot} from "@/lib/liveCalls";
+import {hostKeyName,sameCalls,PATTERNS,isPattern,type Pattern,type CallSnapshot} from "@/lib/liveCalls";
 import {readProgress,validPackId,type CallerState} from "@/lib/hostSession";
 
 const POOL_KEY = "grower-bingo:pool:v1";
@@ -89,6 +89,8 @@ export default function CallerPage() {
   const [live,setLive]=useState<boolean|null>(null);
   const [hostKey,setHostKey]=useState("");
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
+  const [winnerNames,setWinnerNames]=useState<Record<string,string>>({});
+  const [pattern,setPattern]=useState<Pattern>("blackout");
   const [syncing,setSyncing]=useState(false);
   const [needsReload,setNeedsReload]=useState(false);
   const revision=useRef(0),mutationInFlight=useRef(false);
@@ -175,6 +177,8 @@ export default function CallerPage() {
       revision.current=liveData.revision;
       setLive(liveData.enabled);setHostKey(key);
       setWinnerIds(liveData.winnerIds || []);
+      setWinnerNames(liveData.winnerNames || {});
+      setPattern(isPattern(liveData.pattern)?liveData.pattern:"blackout");
       setDrawCountInput(liveData.enabled ? "1" : "10");
       const pool=state?.pool || uniqCaseSensitive((data?.usedItems || []).filter(item=>typeof item==="string" && item.trim()));
       if(pool.length<24) throw new Error("This game doesn’t have enough squares to call.");
@@ -200,7 +204,7 @@ export default function CallerPage() {
     }
   }
 
-  async function saveProgress(state:CallerState, success:string) {
+  async function saveProgress(state:CallerState, success:string, selected?:Pattern) {
     if(cannotDraw || mutationInFlight.current) return;
     if(live) {
       mutationInFlight.current=true;
@@ -209,15 +213,27 @@ export default function CallerPage() {
       try {
         const result=await fetch(`/api/packs/${encodeURIComponent(packId)}/calls`,{
           method:"PUT",headers:{"Content-Type":"application/json",Authorization:`Bearer ${hostKey}`},
-          body:JSON.stringify({called:state.called,revision:revision.current}),signal:AbortSignal.timeout(10000),
+          body:JSON.stringify({called:state.called,revision:revision.current,pattern:selected}),signal:AbortSignal.timeout(10000),
         });
         const body=await result.json();
-        if(!result.ok) throw new Error(body.error||"Couldn’t confirm what players received.");
+        if(!result.ok){
+          const error=new Error(body.error||"Couldn’t confirm what players received.");
+          if(result.status===409 && String(body.error).startsWith("Approve or name")) error.name="LobbyError";
+          throw error;
+        }
         revision.current=body.revision;
         setWinnerIds(body.winnerIds || []);
+        setWinnerNames(body.winnerNames || {});
+        if(isPattern(body.pattern)) setPattern(body.pattern);
+        if(Array.isArray(body.called) && body.called.length < state.called.length){
+          const pending=state.called.slice(body.called.length);
+          const accepted=new Set(body.called);
+          state={...state,called:body.called,remaining:[...pending,...state.remaining],lastBatch:state.lastBatch.filter(label=>accepted.has(label))};
+          success="Stopped at the winning call.";
+        }
       } catch(error) {
         setStatusMsg("");
-        setNeedsReload(true);
+        setNeedsReload(!(error instanceof Error && error.name==="LobbyError"));
         setError(error instanceof Error && error.name!=="TimeoutError"?error.message:"Couldn’t confirm the update. Reload calls before continuing.");
         return;
       } finally {mutationInFlight.current=false;setSyncing(false);}
@@ -302,6 +318,7 @@ export default function CallerPage() {
 
   function doNextDrawConfirmed() {
     setConfirmOpen(false);
+    if(cannotDraw || winnerIds.length) return;
     setError("");
 
     const thisPackId = packId;
@@ -452,12 +469,33 @@ export default function CallerPage() {
       <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 12 }}>
         {gameTitle && <strong>{gameTitle} · </strong>}Game ID: <b>{packId}</b>
         <div>Share player links from Digital Cards &amp; Winners. This is the host screen.</div>
-        {winnerIds.length>0 && <p role="status"><strong>Blackout winner{winnerIds.length===1?"":"s"}:</strong> {winnerIds.join(", ")}. Reset to start another round.</p>}
         {needsReload && <button type="button" onClick={()=>setRetry(n=>n+1)}>Reload calls</button>}
       </div>
 
+      {winnerIds.length>0 && <section role="alert" style={{position:"sticky",top:8,zIndex:5,padding:16,marginBottom:16,borderRadius:14,border:"2px solid #a16207",background:"#fef3c7",color:"#422006",overflowWrap:"anywhere"}}>
+        <h2 style={{margin:"0 0 6px"}}>BINGO! Calling paused</h2>
+        <p style={{margin:"0 0 8px"}}>{PATTERNS[pattern]}{called.at(-1)?` • Winning call: ${called.at(-1)}`:""}</p>
+        <ul style={{margin:"0 0 8px",paddingLeft:22}}>{winnerIds.map(id=>{
+          let name=winnerNames[id];
+          if(!name && hostKey && typeof window!=="undefined") {
+            try {name=JSON.parse(localStorage.getItem(`grower-bingo:assign:${packId}:${id}`)||"null")?.assignedTo?.trim();} catch {}
+          }
+          return <li key={id}><strong>{name || "No name assigned"}</strong> <span>(Card {id})</span></li>;
+        })}</ul>
+        <p style={{margin:0}}>Check card assignments in <a href={winnersHref}>Digital Cards &amp; Winners</a>. Open the next round when you’re ready.</p>
+      </section>}
       <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
         <div style={{ display: "grid", gap: 14 }}>
+          {live && <label style={{display:"grid",gap:6,fontWeight:700,maxWidth:300}}>Winning pattern
+            <select value={pattern} disabled={!!cannotDraw || called.length>0} onChange={e=>{
+              if(!isPattern(e.target.value)) return;
+              setError("");
+              void saveProgress({packId,pool:poolItems,remaining,called,lastBatch,savedAt:Date.now()},"Winning pattern updated.",e.target.value);
+            }} style={{padding:10,maxWidth:"100%"}}>
+              {Object.entries(PATTERNS).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </select>
+            <span style={{fontSize:12,fontWeight:400}}>Choose before calling. The pattern locks on the first call.</span>
+          </label>}
           <div>
             <div style={{ fontWeight: 700, marginBottom: 6 }}>Draw count (per click)</div>
             <input
@@ -526,7 +564,7 @@ export default function CallerPage() {
                 minWidth: 220,
               }}
             >
-              Reset game
+              {winnerIds.length ? "Open next round" : "Reset game"}
             </button>
           </div>
 
@@ -634,7 +672,7 @@ export default function CallerPage() {
               This will be saved under pack <b>{packId}</b>.
             </div>
 
-            {confirmPreview.length ? (
+            {!live && confirmPreview.length ? (
               <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 12, marginBottom: 12 }}>
                 <div style={{ fontWeight: 800, marginBottom: 6 }}>Preview (first up)</div>
                 <ol style={{ margin: 0, paddingLeft: 22 }}>
@@ -658,7 +696,7 @@ export default function CallerPage() {
                 Cancel
               </button>
               <button
-                onClick={doNextDrawConfirmed} disabled={!!cannotDraw}
+                onClick={doNextDrawConfirmed} disabled={!!cannotDraw || winnerIds.length>0}
                 style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid #111827", background: "#111827", color: "white", cursor: "pointer" }}
               >
                 Draw now

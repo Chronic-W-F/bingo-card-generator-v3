@@ -1,8 +1,10 @@
 // app/winners/[packId]/page.tsx
 "use client";
 
+import {PlayerRequests} from "./PlayerRequests";
+import {hostKeyName,PATTERNS} from "@/lib/liveCalls";
 import {useLiveCalls} from "@/lib/useLiveCalls";
-import React, { use,useEffect, useMemo, useState } from "react";
+import React, { use,useCallback,useEffect, useMemo, useState } from "react";
 
 const CALLER_STATE_KEY = "grower-bingo:callerState:v1";
 const LAST_PACK_KEY = "grower-bingo:lastPackId:v1";
@@ -89,7 +91,9 @@ function savePackToLocalStorage(packId: string, pack: CardsPack) {
 
 async function fetchPackFromApi(packId: string): Promise<CardsPack | null> {
   try {
+    const key=localStorage.getItem(hostKeyName(packId));
     const res = await fetch(`/api/packs/${encodeURIComponent(packId)}`, {
+      headers:key?{Authorization:`Bearer ${key}`}:undefined,
       cache: "no-store",signal:AbortSignal.timeout(12000),
     });
     const data = await res.json();
@@ -201,6 +205,10 @@ export default function WinnersPage({
   const route=use(params);
   const live=useLiveCalls(route.packId);
   const synced=live.status==="connected" || (live.status==="reconnecting" && live.called.length>0);
+  const [hostKey,setHostKey]=useState("");
+  const [syncedNames,setSyncedNames]=useState<Record<string,string>>({});
+  const [savingName,setSavingName]=useState("");
+  const [nameStatus,setNameStatus]=useState("");
   const [origin, setOrigin] = useState<string>("");
   const [packId, setPackId] = useState<string>("");
   const [pack, setPack] = useState<CardsPack | null>(null);
@@ -277,6 +285,39 @@ export default function WinnersPage({
     })();
     return stop;
   }, [route.packId,retry]);
+
+  useEffect(()=>{
+    setSyncedNames({});
+    try{setHostKey(localStorage.getItem(hostKeyName(route.packId))||"");}catch{setHostKey("");}
+  },[route.packId]);
+
+  const refreshNames=useCallback(()=>{
+    if(!hostKey||!packId) return;
+    void fetch(`/api/packs/${encodeURIComponent(packId)}/assignments`,{
+      headers:{Authorization:`Bearer ${hostKey}`},cache:"no-store",signal:AbortSignal.timeout(8000),
+    }).then(async response=>{
+      if(!response.ok) return;
+      const {names}=await response.json();
+      setSyncedNames(names||{});
+    }).catch(()=>{});
+  },[packId,hostKey]);
+  useEffect(()=>{refreshNames();},[refreshNames]);
+
+  async function publishName(cardId:string,name:string){
+    setSavingName(cardId);setNameStatus("");
+    try{
+      const response=await fetch(`/api/packs/${encodeURIComponent(packId)}/assignments`,{
+        method:"PATCH",headers:{Authorization:`Bearer ${hostKey}`,"Content-Type":"application/json"},
+        body:JSON.stringify({cardId,name}),signal:AbortSignal.timeout(8000),
+      });
+      const data=await response.json();
+      if(!response.ok) throw Error(data.error||"Couldn’t save nickname.");
+      setSyncedNames(prev=>({...prev,[cardId]:data.name}));
+      updateAssignment(cardId,{assignedTo:data.name});
+      setNameStatus(data.name?`Saved ${data.name} for card ${cardId}.`:"Cleared the nickname.");
+    }catch(e){setNameStatus(e instanceof Error?e.message:"Couldn’t save nickname.");}
+    finally{setSavingName("");}
+  }
 
   const title = pack?.title || "Harvest Heroes Bingo";
   const sponsorName = pack?.sponsorName || "Joe’s Grows";
@@ -355,6 +396,9 @@ export default function WinnersPage({
         fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Arial",
       }}
     >
+      {hostKey && <PlayerRequests packId={packId} hostKey={hostKey} onChange={refreshNames}/>}
+      {hostKey && <p>Use a game nickname for each manually shared card. Tap <strong>Save name</strong> so Joe and the players can see that nickname if the card wins.</p>}
+      {nameStatus && <p role="status">{nameStatus}</p>}
       <div
         style={{
           display: "flex",
@@ -365,7 +409,7 @@ export default function WinnersPage({
         }}
       >
         <div>
-          <h1 style={{ marginTop: 0, marginBottom: 8 }}>Winners</h1>
+          <h1 style={{ marginTop: 0, marginBottom: 8 }}>Digital Cards &amp; Winners</h1>
           <div style={{ color: "#6b7280", fontSize: 13 }}>
             Game ID: <b>{packId}</b> | Calls:{" "}
             <b>{synced ? "Live game" : callerState ? "Loaded on this browser" : "None saved on this browser"}</b> | Called: <b>{called.length}</b>
@@ -614,7 +658,7 @@ export default function WinnersPage({
                   updatedAt: 0,
                 };
                 const doneText =
-                  live.winnerIds.includes(card.id) ? "Blackout winner (24/24)" :
+                  live.winnerIds.includes(card.id) ? `${PATTERNS[live.pattern]} winner` :
                   hits >= 24 ? "Complete (24/24)" : `Not complete yet (${hits}/24)`;
 
                 const isDownloading = downloadingCardId === card.id;
@@ -654,7 +698,9 @@ export default function WinnersPage({
                     <td style={{ padding: 10, borderBottom: "1px solid #f3f4f6" }}>
                       <div style={{ display: "grid", gap: 8 }}>
                         <input
-                          value={a.assignedTo}
+                          value={a.updatedAt ? a.assignedTo : syncedNames[card.id] || a.assignedTo}
+                          maxLength={64}
+                          aria-label={`Nickname for card ${card.id}`}
                           onChange={(e) =>
                             updateAssignment(card.id, { assignedTo: e.target.value })
                           }
@@ -668,6 +714,9 @@ export default function WinnersPage({
                           }}
                         />
 
+                        {hostKey && <button type="button" disabled={!!savingName || called.length>0} onClick={()=>void publishName(card.id,a.updatedAt ? a.assignedTo : syncedNames[card.id] || a.assignedTo)}>
+                          {savingName===card.id?"Saving…":"Save name"}
+                        </button>}
                         <label
                           style={{
                             display: "flex",
