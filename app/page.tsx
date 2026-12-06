@@ -53,7 +53,6 @@ Runoff EC
 VPD off
 Heat stress
 Light burn
-Herm watch
 Foxtails
 Amber trichomes
 Cloudy trichomes
@@ -115,8 +114,6 @@ Overflow scare
 
 Res top-off
 Res change
-Water change
-Deep Water
 Soil grow
 Aircube
 Bubble bucket
@@ -142,9 +139,7 @@ Fulvic acid
 Biochar
 Rock dust
 
-Worms
 Castings
-Vermicompost
 Worm bin
 Red wigglers
 Worm tea
@@ -178,7 +173,6 @@ EC meter
 Calibration
 
 IPM spray
-Neem debate
 Spinosad talk
 Sticky traps
 BTI dunks
@@ -190,7 +184,6 @@ Transition
 Week 3 frost
 Week 6 swell
 Flower fade
-Leaf strip
 LST
 Supercrop
 SCROG
@@ -205,7 +198,6 @@ Orange pistils
 Loupe check
 Scope pics
 Bananas spotted
-Nanner panic
 Herm confirmed
 Seed found
 
@@ -218,6 +210,16 @@ Hay smell
 Terp pop
 Odor control
 Carbon swap`;
+
+// Upgrade the old built-in pool without overwriting a custom draft.
+const RETIRED_DEFAULT_LABELS = new Set(["Deep Water","Water change","Leaf strip","Neem debate","Nanner panic","Worms","Vermicompost","Herm watch"]);
+function restoreWordPool(saved: string): string {
+  const lines = normalizeLines(saved);
+  const retired = lines.filter(label => RETIRED_DEFAULT_LABELS.has(label));
+  if (new Set(retired).size !== RETIRED_DEFAULT_LABELS.size || retired.length !== RETIRED_DEFAULT_LABELS.size) return saved;
+  const remaining = lines.filter(label => !RETIRED_DEFAULT_LABELS.has(label));
+  return remaining.join("\n") === normalizeLines(DEFAULT_ITEMS).join("\n") ? DEFAULT_ITEMS : saved;
+}
 
 // ---------- existing code below (unchanged) ----------
 
@@ -389,7 +391,7 @@ export default function Page() {
       if(typeof draft.bannerImageUrl==="string") setBannerImageUrl(draft.bannerImageUrl);
       if(typeof draft.sponsorLogoUrl==="string") setSponsorLogoUrl(draft.sponsorLogoUrl);
       if(typeof draft.qtyInput==="string") setQtyInput(draft.qtyInput);
-      if(typeof draft.itemsText==="string") setItemsText(draft.itemsText);
+      if(typeof draft.itemsText==="string") setItemsText(restoreWordPool(draft.itemsText));
     } catch {}
     setDraftReady(true);
   },[]);
