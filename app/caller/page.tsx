@@ -86,6 +86,7 @@ function resolveBestPackId(): string {
 }
 
 export default function CallerPage() {
+  const [endedAt,setEndedAt]=useState<number|null>(null);
   const [live,setLive]=useState<boolean|null>(null);
   const [hostKey,setHostKey]=useState("");
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
@@ -94,7 +95,7 @@ export default function CallerPage() {
   const [syncing,setSyncing]=useState(false);
   const [needsReload,setNeedsReload]=useState(false);
   const revision=useRef(0),mutationInFlight=useRef(false);
-  const cannotDraw=syncing || needsReload || live===null || (live && !hostKey);
+  const cannotDraw=!!endedAt || syncing || needsReload || live===null || (live && !hostKey);
   const [packId, setPackId] = useState<string>("");
   const [opening, setOpening] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -176,6 +177,7 @@ export default function CallerPage() {
       if(cancelled) return;
       revision.current=liveData.revision;
       setLive(liveData.enabled);setHostKey(key);
+      setEndedAt(liveData.endedAt || null);
       setWinnerIds(liveData.winnerIds || []);
       setWinnerNames(liveData.winnerNames || {});
       setPattern(isPattern(liveData.pattern)?liveData.pattern:"blackout");
@@ -187,7 +189,7 @@ export default function CallerPage() {
       const calledSet=new Set(authoritative);
       applyProgress(savedMatches && state?state:{packId:id,savedAt:null,pool,remaining:shuffle(pool.filter(x=>!calledSet.has(x))),called:authoritative,lastBatch:[]});
       setGameTitle(data?.title||"");
-      setStatusMsg(liveData.enabled?(key?"Live calls are ready.":"This browser has the game link, but not its host controls. Open Caller in the browser that generated the cards."):"Older game: cards can be marked by hand, but live calls are not available.");
+      setStatusMsg(liveData.endedAt?"This game is closed. Final results are preserved.":liveData.enabled?(key?"Live calls are ready.":"This browser has the game link, but not its host controls. Open Caller in the browser that generated the cards."):"Older game: cards can be marked by hand, but live calls are not available.");
     }
     openGame().catch(e=>{
       if(!cancelled) setError(e.name==="TimeoutError"?"The game took too long to load. Please retry.":e.message);
@@ -242,6 +244,31 @@ export default function CallerPage() {
     const saved=saveCallerStateEverywhere(state);
     setStatusMsg(live?success+" Player cards will update automatically.":
       saved?success:"This browser couldn’t save your progress. Download a backup before leaving.");
+  }
+
+  async function endGame() {
+    if (!live || !hostKey || cannotDraw || mutationInFlight.current) return;
+    const warning = winnerIds.length
+      ? "End this game? Its winner and cards stay visible, but you can’t call or start another round with this pack."
+      : "End this game without a winner? Its cards stay visible, but you can’t restart this pack.";
+    if (!window.confirm(warning)) return;
+    mutationInFlight.current=true;
+    setSyncing(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/packs/${encodeURIComponent(packId)}/calls`, {
+        method:"PUT",headers:{"Content-Type":"application/json",Authorization:`Bearer ${hostKey}`},
+        body:JSON.stringify({endGame:true,revision:revision.current}),signal:AbortSignal.timeout(10000),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.endedAt) throw new Error(result.error || "Couldn’t confirm the game ended.");
+      revision.current=result.revision;
+      setEndedAt(result.endedAt);
+      setStatusMsg("Game ended. Its original cards and final results are still available.");
+    } catch (e) {
+      setNeedsReload(true);
+      setError(e instanceof Error && e.name !== "TimeoutError" ? e.message : "Couldn’t confirm the game ended. Reload calls.");
+    } finally {mutationInFlight.current=false;setSyncing(false);}
   }
 
   function exportProgress() {
@@ -472,8 +499,11 @@ export default function CallerPage() {
         {needsReload && <button type="button" onClick={()=>setRetry(n=>n+1)}>Reload calls</button>}
       </div>
 
+      {endedAt && <section style={{background:"#edf7ee",padding:14,borderRadius:12,marginBottom:16}}>
+        <strong>Game ended.</strong> The original card links still open. <a href="/?nosplash=1">Go to generator</a>
+      </section>}
       {winnerIds.length>0 && <section role="alert" style={{position:"sticky",top:8,zIndex:5,padding:16,marginBottom:16,borderRadius:14,border:"2px solid #a16207",background:"#fef3c7",color:"#422006",overflowWrap:"anywhere"}}>
-        <h2 style={{margin:"0 0 6px"}}>BINGO! Calling paused</h2>
+        <h2 style={{margin:"0 0 6px"}}>{endedAt ? "Final bingo results" : "BINGO! Calling paused"}</h2>
         <p style={{margin:"0 0 8px"}}>{PATTERNS[pattern]}{called.at(-1)?` • Winning call: ${called.at(-1)}`:""}</p>
         <ul style={{margin:"0 0 8px",paddingLeft:22}}>{winnerIds.map(id=>{
           let name=winnerNames[id];
@@ -482,7 +512,7 @@ export default function CallerPage() {
           }
           return <li key={id}><strong>{name || "No name assigned"}</strong> <span>(Card {id})</span></li>;
         })}</ul>
-        <p style={{margin:0}}>Check card assignments in <a href={winnersHref}>Digital Cards &amp; Winners</a>. Open the next round when you’re ready.</p>
+        <p style={{margin:0}}>Check card assignments in <a href={winnersHref}>Digital Cards &amp; Winners</a>. {!endedAt && "Open the next round to reuse these cards, or end the game to create a new pack."}</p>
       </section>}
       <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 16, marginBottom: 16 }}>
         <div style={{ display: "grid", gap: 14 }}>
@@ -566,6 +596,11 @@ export default function CallerPage() {
             >
               {winnerIds.length ? "Open next round" : "Reset game"}
             </button>
+            {live && hostKey && !endedAt &&
+              <button type="button" onClick={() => void endGame()} disabled={!!cannotDraw}
+                style={{padding:"12px 16px",borderRadius:12,border:"1px solid #b91c1c",background:"#fef2f2",color:"#991b1b",fontWeight:700}}>
+                End Game
+              </button>}
           </div>
 
           <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>

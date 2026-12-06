@@ -7,11 +7,13 @@ export function useLiveCalls(packId:string) {
   const [status,setStatus]=useState<Status>("checking");
   const [called,setCalled]=useState<string[]>([]);
   const [winnerIds,setWinnerIds]=useState<string[]>([]);
+  const [endedAt,setEndedAt]=useState<number|null>(null);
   const [pattern,setPattern]=useState<Pattern>("blackout");
   const [winnerNames,setWinnerNames]=useState<Record<string,string>>({});
   useEffect(()=>{
     setStatus("checking");
     setCalled([]);
+    setEndedAt(null);
     setWinnerIds([]);
     setWinnerNames({});
     setPattern("blackout");
@@ -34,6 +36,7 @@ export function useLiveCalls(packId:string) {
         if(next.revision>=latest && Array.isArray(next.called)){
           latest=next.revision;
           setCalled(next.called);
+          setEndedAt(next.endedAt || null);
           setWinnerIds(Array.isArray(next.winnerIds)?next.winnerIds:[]);
           setWinnerNames(next.winnerNames || {});
           setPattern(isPattern(next.pattern)?next.pattern:"blackout");
@@ -51,5 +54,5 @@ export function useLiveCalls(packId:string) {
     void poll();
     return ()=>{disposed=true;if(timer)clearTimeout(timer);document.removeEventListener("visibilitychange",onVisibility);};
   },[packId]);
-  return {status,called,winnerIds,winnerNames,pattern};
+  return {status,called,winnerIds,winnerNames,pattern,endedAt};
 }

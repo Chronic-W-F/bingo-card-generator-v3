@@ -43,6 +43,7 @@ export async function POST(req:Request,{params}:Context){
   return await db.runTransaction(async tx=>{
    const state=(await tx.get(round)).data();
    if(!state) return json({error:"Game not found."},404);
+   if(state.endedAt) return json({error:"This game has ended. Use your original card link to see the final calls."},409);
    const host=hasHostKey(key,state.hostHash);
    if(body.action==="open"){
     if(!host) return denied();

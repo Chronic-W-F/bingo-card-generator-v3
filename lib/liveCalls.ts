@@ -6,6 +6,7 @@ export type Pattern = keyof typeof PATTERNS;
 export const isPattern = (x:unknown): x is Pattern => typeof x==="string" && Object.hasOwn(PATTERNS,x);
 export type CallSnapshot = {
   enabled:boolean; called:string[]; revision:number; winnerIds:string[];
+  endedAt?:number | null;
   pattern:Pattern; winnerNames?:Record<string,string>;
 };
 

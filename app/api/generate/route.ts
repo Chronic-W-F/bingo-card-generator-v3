@@ -1,6 +1,7 @@
 // app/api/generate/route.ts
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import {validPackId} from "@/lib/hostSession";
 import {getDb} from "@/lib/firebaseAdmin";
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -23,6 +24,7 @@ type ReqBody = {
   items?: string[];
   deferPdf?: boolean;
   bannerUpload?: string;
+  previousGameId?: string;
 };
 
 function normalizeItems(items: unknown): string[] {
@@ -101,6 +103,16 @@ export async function POST(req: Request) {
       );
     }
 
+    const db = getDb();
+    if (body.previousGameId !== undefined) {
+      if (!validPackId(body.previousGameId)) {
+        return NextResponse.json({ok:false,error:"Invalid previous game."},{status:400});
+      }
+      const previous = (await db.collection("bingoPacks").doc(body.previousGameId).collection("live").doc("round").get()).data();
+      if (previous && !previous.endedAt) {
+        return NextResponse.json({ok:false,error:"End the current game in Caller before creating a new pack."},{status:409});
+      }
+    }
     const cardsPack = createBingoPack(items, qty);
     cardsPack.cards = cardsPack.cards.map(card=>({...card,id:randomUUID()}));
 
@@ -118,7 +130,6 @@ export async function POST(req: Request) {
     const csv = buildCsv(cardsPack.cards);
 
     // Save pack to Firestore
-    const db = getDb();
 
     const firestorePack = {
       packId: forcedPackId,

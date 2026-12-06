@@ -338,6 +338,8 @@ export default function Page() {
   const [qtyInput, setQtyInput] = useState("25");
   const [itemsText, setItemsText] = useState(DEFAULT_ITEMS);
 
+  const [checkingGame,setCheckingGame] = useState(false);
+  const [gameToEnd,setGameToEnd] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [pack, setPack] = useState<GeneratedPack | null>(null);
   const [error, setError] = useState<string>("");
@@ -479,6 +481,7 @@ export default function Page() {
     if (generationInFlight.current || !draftReady) return;
     setError("");
     setInfo("");
+    setGameToEnd("");
     if (parsedQuantity === null) {
       setError(`Enter a whole number from 1 to ${MAX_CARDS_PER_PACK}.`);
       return;
@@ -490,9 +493,33 @@ export default function Page() {
     const current = currentSavedGame();
     if (current) {
       setConfirmationText("");
-      setConfirmation({game: current, quantity: parsedQuantity, step: 1});
+      void checkThenConfirm(current, parsedQuantity);
     } else {
       void generatePack(parsedQuantity);
+    }
+  }
+
+  async function checkThenConfirm(game: SavedGame, quantity: number) {
+    if (generationInFlight.current) return;
+    generationInFlight.current = true;
+    setCheckingGame(true);
+    try {
+      const response = await fetch(`/api/packs/${encodeURIComponent(game.id)}/calls?fresh=1`, {cache:"no-store",signal:AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error();
+      const status = await response.json();
+      if (status.enabled && !status.endedAt) {
+        setGameToEnd(game.id);
+        setError("End the current game in Caller before making a new pack. To reuse these cards, open the next round in Caller.");
+        return;
+      }
+      setGameToEnd("");
+      setConfirmationText("");
+      setConfirmation({game, quantity, step: 1});
+    } catch {
+      setError("Couldn’t check whether the current game has ended. Try again.");
+    } finally {
+      generationInFlight.current = false;
+      setCheckingGame(false);
     }
   }
 
@@ -500,10 +527,7 @@ export default function Page() {
     if (generationInFlight.current) return;
     const current = currentSavedGame();
     if (!canCreateDifferentGame(current?.id || "", confirmedId, phrase)) {
-      if (current) {
-        setConfirmationText("");
-        setConfirmation({game: current, quantity: qty, step: 1});
-      }
+      if (current) await checkThenConfirm(current, qty);
       return;
     }
     generationInFlight.current = true;
@@ -524,6 +548,7 @@ export default function Page() {
           deferPdf:true,
           sponsorLogoUrl,
           qty,
+          previousGameId: current?.id,
           items: poolLines,
         }),
         signal:AbortSignal.timeout(25000),
@@ -953,7 +978,7 @@ export default function Page() {
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
             <button
               onClick={requestGeneration}
-              disabled={isGenerating || bannerBusy || !draftReady}
+              disabled={isGenerating || checkingGame || bannerBusy || !draftReady}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -964,7 +989,7 @@ export default function Page() {
                 minWidth: 240,
               }}
             >
-              {isGenerating ? "Saving the game…" : pack ? "Create a separate game…" : "Generate cards"}
+              {checkingGame ? "Checking the current game…" : isGenerating ? "Saving the game…" : pack ? "Create a separate game…" : "Generate cards"}
             </button>
 
             <button
@@ -1064,7 +1089,7 @@ export default function Page() {
 
           {error ? (
             <div role="alert" style={{ marginTop: 10, color: "#b91c1c", fontWeight: 600 }}>
-              {error}
+              {error} {gameToEnd && <a href={`/caller?pack=${encodeURIComponent(gameToEnd)}`}>Open current Caller</a>}
             </div>
           ) : null}
           {info ? <div role="status" style={{ marginTop: 10, color: "#111827" }}>{info}</div> : null}

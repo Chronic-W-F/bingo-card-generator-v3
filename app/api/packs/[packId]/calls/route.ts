@@ -20,7 +20,7 @@ export async function GET(req:Request,{params}:Context) {
     const round=(await roundRef(packId).get()).data();
     const headers=new URL(req.url).searchParams.get("fresh")==="1"?mutable:cachePublic;
     // Existing packs never had a host key; their cards still work manually.
-    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {}}:
+    return Response.json(round?{enabled:true,called:round.called,revision:round.revision,winnerIds:round.winnerIds || [],pattern:round.pattern || "blackout",winnerNames:round.winnerNames || {},endedAt:round.endedAt || null}:
       {enabled:false,called:[],revision:0,winnerIds:[],pattern:"blackout",winnerNames:{}},{headers});
   } catch {
     return Response.json({error:"Live calls are temporarily unavailable."},{status:503,headers:mutable});
@@ -31,7 +31,7 @@ export async function PUT(req:Request,{params}:Context) {
   const {packId}=await params;
   const key=readHostKey(req);
   if (!validPackId(packId) || !key) return Response.json({error:"Only the host can update live calls."},{status:403,headers:mutable});
-  let body:{called:unknown;revision:unknown;pattern?:unknown};
+  let body:{called:unknown;revision:unknown;pattern?:unknown;endGame?:unknown};
   try {
     const raw=await req.text();
     if(raw.length>40000) return Response.json({error:"Call list too large."},{status:413,headers:mutable});
@@ -46,7 +46,14 @@ export async function PUT(req:Request,{params}:Context) {
     const result=await getDb().runTransaction(async tx=>{
       const round=(await tx.get(ref)).data();
       if(!round || !hasHostKey(key,round.hostHash)) return {status:403,error:"Only the host can update live calls."};
+      if(round.endedAt) return {status:409,error:"This game has ended. Its final results are read-only."};
       if(body.revision!==round.revision) return {status:409,error:"Calls changed in another tab. Reload your game before drawing."};
+      if(body.endGame === true){
+        const endedAt=Date.now();
+        const revision=round.revision+1;
+        tx.update(ref,{endedAt,revision});
+        return {status:200,endedAt,revision};
+      }
       if(!validCalls(body.called,round.allowed)) return {status:400,error:"Calls must match this game’s squares, with no duplicates."};
       const previous=isPattern(round.pattern)?round.pattern:"blackout";
       if(body.pattern!==undefined && !isPattern(body.pattern)) return {status:400,error:"Choose a valid winning pattern."};
