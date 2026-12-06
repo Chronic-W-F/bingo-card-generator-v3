@@ -354,6 +354,8 @@ export default function Page() {
   const [info, setInfo] = useState<string>("");
 
   const [history, setHistory] = useState<SavedGame[]>([]);
+  const [removedGame,setRemovedGame]=useState<SavedGame|null>(null);
+  const [historyMessage,setHistoryMessage]=useState("");
   const [confirmation, setConfirmation] = useState<{ game: SavedGame; quantity: number; step: 1 | 2 } | null>(null);
   const [confirmationText, setConfirmationText] = useState("");
   const confirmDialog = useRef<HTMLDialogElement>(null);
@@ -377,6 +379,36 @@ export default function Page() {
       if (latest) return latest;
     } catch {}
     return savedGame(pack);
+  }
+
+  function removeFromHistory(game: SavedGame) {
+    if (currentSavedGame()?.id === game.id) {
+      setHistoryMessage("The current game can’t be removed from Previous games.");
+      return;
+    }
+    if (!window.confirm(`Remove “${game.title}” from Previous games on this browser? Existing card links will still work.`)) return;
+    try {
+      const updated=recordSavedGames(localStorage.getItem(PACK_HISTORY_KEY)).filter(entry=>entry.id!==game.id);
+      localStorage.setItem(PACK_HISTORY_KEY,JSON.stringify(updated));
+      setHistory(updated);
+      setRemovedGame(game);
+      setHistoryMessage(`Removed “${game.title}” from Previous games.`);
+    } catch {
+      setHistoryMessage("Couldn’t update this browser’s history. Nothing was removed.");
+    }
+  }
+
+  function undoRemoveFromHistory() {
+    if (!removedGame) return;
+    try {
+      const restored=recordSavedGames(localStorage.getItem(PACK_HISTORY_KEY),removedGame);
+      localStorage.setItem(PACK_HISTORY_KEY,JSON.stringify(restored));
+      setHistory(restored);
+      setHistoryMessage(`Restored “${removedGame.title}” to Previous games.`);
+      setRemovedGame(null);
+    } catch {
+      setHistoryMessage("Couldn’t restore the history entry. Try again.");
+    }
   }
 
   function closeConfirmation() {
@@ -821,18 +853,26 @@ export default function Page() {
       {pastGames.length > 0 && (
         <details style={{background:"#f3f4f6",padding:14,borderRadius:12,marginBottom:16}}>
           <summary style={{cursor:"pointer",fontWeight:700}}>Previous games ({pastGames.length})</summary>
-          <p>Open the original Caller or cards for any game made in this browser and saved here.</p>
+          <p>Reopen original cards and the last saved result for each pack. This list is saved in this browser.</p>
           <ul style={{paddingLeft:20}}>
             {pastGames.map(game => <li key={game.id} style={{marginBottom:12,overflowWrap:"anywhere"}}>
-              <strong>{game.title}</strong> · {game.count} cards · {new Date(game.createdAt).toLocaleString()}
+              <strong>{game.title}</strong> · {game.count} cards · Created {new Date(game.createdAt).toLocaleString()}
               <br />
               <small>{game.id}</small><br />
               <a href={`/caller?pack=${encodeURIComponent(game.id)}`}>Open Caller</a>{" · "}
               <a href={`/winners/${encodeURIComponent(game.id)}`}>Digital Cards &amp; Winners</a>
+              <div style={{marginTop:6}}>
+                <button type="button" style={secondaryAction} onClick={()=>removeFromHistory(game)}>Remove from history</button>
+              </div>
             </li>)}
           </ul>
         </details>
       )}
+
+      {historyMessage && <div style={{marginBottom:14,display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+        <span role="status">{historyMessage}</span>
+        {removedGame && <button type="button" style={secondaryAction} onClick={undoRemoveFromHistory}>Undo</button>}
+      </div>}
 
       <div
         style={{
