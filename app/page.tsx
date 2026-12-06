@@ -2,7 +2,8 @@
 "use client";
 
 import {hostKeyName} from "@/lib/liveCalls";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {canCreateDifferentGame, MAX_CARDS_PER_PACK, PACK_HISTORY_KEY, parseCardQuantity, recordSavedGames, type SavedGame} from "@/lib/packSafety";
 import {downloadBlob} from "@/lib/download";
 import { downloadSingleCardPdf as downloadOneCard } from "@/lib/downloadSingleCard";
 
@@ -25,6 +26,12 @@ type GeneratedPack = {
   usedItems?: string[];
   cardsPack?: CardsPack;
 };
+
+function savedGame(pack: GeneratedPack | null): SavedGame | null {
+  if (!pack?.cardsPack?.packId) return null;
+  return { id: pack.cardsPack.packId, title: pack.cardsPack.title || "Harvest Heroes Bingo",
+    count: pack.cardsPack.cards.length, createdAt: pack.createdAt };
+}
 
 const SHARED_POOL_KEY = "grower-bingo:pool:v1";
 const LAST_GENERATED_PACK_KEY = "grower-bingo:lastGeneratedPack:v1";
@@ -336,6 +343,42 @@ export default function Page() {
   const [error, setError] = useState<string>("");
   const [info, setInfo] = useState<string>("");
 
+  const [history, setHistory] = useState<SavedGame[]>([]);
+  const [confirmation, setConfirmation] = useState<{ game: SavedGame; quantity: number; step: 1 | 2 } | null>(null);
+  const [confirmationText, setConfirmationText] = useState("");
+  const confirmDialog = useRef<HTMLDialogElement>(null);
+  const generationInFlight = useRef(false);
+  const parsedQuantity = parseCardQuantity(qtyInput);
+  const pastGames = history.filter(game => game.id !== pack?.requestKey);
+
+  function rememberGames(...games: (SavedGame | null)[]) {
+    try {
+      const updated = recordSavedGames(localStorage.getItem(PACK_HISTORY_KEY), ...games);
+      setHistory(updated);
+      localStorage.setItem(PACK_HISTORY_KEY, JSON.stringify(updated));
+    } catch {
+      setHistory(previous => recordSavedGames(JSON.stringify(previous), ...games));
+    }
+  }
+
+  function currentSavedGame() {
+    try {
+      const latest = savedGame(JSON.parse(localStorage.getItem(LAST_GENERATED_PACK_KEY) || "null"));
+      if (latest) return latest;
+    } catch {}
+    return savedGame(pack);
+  }
+
+  function closeConfirmation() {
+    confirmDialog.current?.close();
+    setConfirmation(null);
+    setConfirmationText("");
+  }
+
+  useEffect(() => {
+    if (confirmation && !confirmDialog.current?.open) confirmDialog.current?.showModal();
+  }, [confirmation]);
+
   // single-card picker UI
   const [singleOpen, setSingleOpen] = useState(false);
   const [singleCardId, setSingleCardId] = useState<string>("");
@@ -372,8 +415,8 @@ export default function Page() {
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(LAST_GENERATED_PACK_KEY);
-      if (!raw) return;
-      const restored = JSON.parse(raw) as GeneratedPack;
+      const restored = JSON.parse(raw || "null") as GeneratedPack | null;
+      rememberGames(savedGame(restored));
       if (restored?.requestKey && restored?.cardsPack?.cards?.length) {
         setPack(restored);
         syncPackToLocalStorage(restored);
@@ -432,26 +475,43 @@ export default function Page() {
     setInfo("");
   }
 
-  function clampQty(raw: string) {
-    const n = Number.parseInt(raw, 10);
-    if (!Number.isFinite(n)) return 25;
-    return Math.max(1, Math.min(500, n));
-  }
-
-  async function generatePack() {
+  function requestGeneration() {
+    if (generationInFlight.current || !draftReady) return;
     setError("");
     setInfo("");
-
-    const qty = clampQty(qtyInput);
-
-    if (poolLines.length < 24) {
-      setError(
-        `Pool too small. Need at least 24 items for a 5x5 card (FREE center). You have ${poolLines.length}.`
-      );
+    if (parsedQuantity === null) {
+      setError(`Enter a whole number from 1 to ${MAX_CARDS_PER_PACK}.`);
       return;
     }
+    if (poolLines.length < 24) {
+      setError(`Pool too small. Need at least 24 items. You have ${poolLines.length}.`);
+      return;
+    }
+    const current = currentSavedGame();
+    if (current) {
+      setConfirmationText("");
+      setConfirmation({game: current, quantity: parsedQuantity, step: 1});
+    } else {
+      void generatePack(parsedQuantity);
+    }
+  }
 
+  async function generatePack(qty: number, confirmedId = "", phrase = "") {
+    if (generationInFlight.current) return;
+    const current = currentSavedGame();
+    if (!canCreateDifferentGame(current?.id || "", confirmedId, phrase)) {
+      if (current) {
+        setConfirmationText("");
+        setConfirmation({game: current, quantity: qty, step: 1});
+      }
+      return;
+    }
+    generationInFlight.current = true;
+    closeConfirmation();
+    rememberGames(current);
     setIsGenerating(true);
+    setError("");
+    setInfo("");
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -498,6 +558,8 @@ export default function Page() {
         }
       } catch {}
       setPack(nextPack);
+      setShareStatus("");
+      rememberGames(savedGame(nextPack));
 
       try {
         window.localStorage.setItem(LAST_GENERATED_PACK_KEY, JSON.stringify({...nextPack,pdfBase64:undefined}));
@@ -542,6 +604,7 @@ export default function Page() {
     } catch (e: any) {
       setError(e?.name==="TimeoutError"?"The save took too long. Check your connection before trying again.":e?.message || "Generate failed.");
     } finally {
+      generationInFlight.current = false;
       setIsGenerating(false);
     }
   }
@@ -715,6 +778,22 @@ export default function Page() {
         <p role="status">{shareStatus}</p>
       </section> : <p><a href="/caller">Open an existing game by ID</a></p>}
 
+      {pastGames.length > 0 && (
+        <details style={{background:"#f3f4f6",padding:14,borderRadius:12,marginBottom:16}}>
+          <summary style={{cursor:"pointer",fontWeight:700}}>Previous games ({pastGames.length})</summary>
+          <p>Open the original Caller or cards for any game made in this browser and saved here.</p>
+          <ul style={{paddingLeft:20}}>
+            {pastGames.map(game => <li key={game.id} style={{marginBottom:12,overflowWrap:"anywhere"}}>
+              <strong>{game.title}</strong> · {game.count} cards · {new Date(game.createdAt).toLocaleString()}
+              <br />
+              <small>{game.id}</small><br />
+              <a href={`/caller?pack=${encodeURIComponent(game.id)}`}>Open Caller</a>{" · "}
+              <a href={`/winners/${encodeURIComponent(game.id)}`}>Digital Cards &amp; Winners</a>
+            </li>)}
+          </ul>
+        </details>
+      )}
+
       <div
         style={{
           border: "1px solid #e5e7eb",
@@ -802,10 +881,12 @@ export default function Page() {
           </div>
 
           <div>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-              Quantity (1–500)
+            <label htmlFor="card-quantity" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
+              Cards in this game (1–{MAX_CARDS_PER_PACK})
             </label>
             <input
+              id="card-quantity"
+              aria-describedby="quantity-tip"
               value={qtyInput}
               onChange={(e) => setQtyInput(e.target.value)}
               inputMode="numeric"
@@ -818,6 +899,7 @@ export default function Page() {
                 fontSize: 16,
               }}
             />
+            <p id="quantity-tip" style={{marginBottom:0,fontSize:13}}>100 players with one card each? Enter 100. Count extra cards in the total.</p>
           </div>
 
           <div>
@@ -870,8 +952,8 @@ export default function Page() {
 
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
             <button
-              onClick={generatePack}
-              disabled={isGenerating || bannerBusy}
+              onClick={requestGeneration}
+              disabled={isGenerating || bannerBusy || !draftReady}
               style={{
                 padding: "12px 16px",
                 borderRadius: 12,
@@ -882,7 +964,7 @@ export default function Page() {
                 minWidth: 240,
               }}
             >
-              {isGenerating ? "Saving the game…" : "Generate cards"}
+              {isGenerating ? "Saving the game…" : pack ? "Create a separate game…" : "Generate cards"}
             </button>
 
             <button
@@ -988,6 +1070,26 @@ export default function Page() {
           {info ? <div role="status" style={{ marginTop: 10, color: "#111827" }}>{info}</div> : null}
         </div>
       </div>
+
+      <dialog ref={confirmDialog} aria-labelledby="new-game-heading" onCancel={closeConfirmation}
+        style={{width:"min(440px, calc(100% - 32px))",border:"1px solid #64748b",borderRadius:14,padding:20}}>
+        {confirmation && <>
+          <h2 id="new-game-heading" style={{marginTop:0}}>{confirmation.step === 1 ? "Create a separate game?" : "Confirm a new game"}</h2>
+          <p>The new game will have {confirmation.quantity} cards and its own Caller. The {confirmation.game.count} cards and links for <strong>{confirmation.game.title}</strong> will still work.</p>
+          <p>To keep using the same cards, cancel and open the existing Caller instead.</p>
+          {confirmation.step === 2 && <label style={{display:"grid",gap:6,marginBottom:14}}>
+            Type NEW to confirm
+            <input autoComplete="off" value={confirmationText} onChange={event => setConfirmationText(event.target.value)} style={{fontSize:16,padding:8}} />
+          </label>}
+          <div style={{display:"flex",flexWrap:"wrap",gap:10}}>
+            <button type="button" autoFocus onClick={closeConfirmation} style={{padding:10}}>Keep current game</button>
+            {confirmation.step === 1 ?
+              <button type="button" onClick={() => setConfirmation({...confirmation,step:2})} style={{padding:10}}>Continue</button> :
+              <button type="button" disabled={!canCreateDifferentGame(confirmation.game.id,confirmation.game.id,confirmationText)}
+                onClick={() => void generatePack(confirmation.quantity,confirmation.game.id,confirmationText)} style={{padding:10}}>Create new game</button>}
+          </div>
+        </>}
+      </dialog>
 
       {singleOpen ? (
         <div

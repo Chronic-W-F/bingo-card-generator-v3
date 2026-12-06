@@ -8,6 +8,7 @@ import { printableArtwork,validBannerUpload } from "@/lib/printArtwork";
 
 import BingoPackPdf from "@/pdf/BingoPackPdf";
 import { CENTER_LABEL,createBingoPack } from "@/lib/bingo";
+import {MAX_CARDS_PER_PACK,parseCardQuantity} from "@/lib/packSafety";
 
 // Force Node runtime (we use fs + firebase-admin)
 export const runtime = "nodejs";
@@ -38,12 +39,6 @@ function uniqCaseSensitive(items: string[]) {
     out.push(it);
   }
   return out;
-}
-
-function clampQty(n: unknown) {
-  const v = Number.parseInt(String(n ?? ""), 10);
-  if (!Number.isFinite(v)) return 25;
-  return Math.max(1, Math.min(500, v));
 }
 
 function cardsToFirestore(cards: { id: string; grid: string[][] }[]) {
@@ -88,7 +83,10 @@ export async function POST(req: Request) {
     const bannerImageUrl = validBannerUpload(body.bannerUpload) ? body.bannerUpload : imageLink;
     const sponsorLogoUrl = /^https:\/\//i.test(String(body.sponsorLogoUrl)) ? String(body.sponsorLogoUrl).slice(0,1000) : "";
 
-    const qty = clampQty(body.qty ?? body.quantity);
+    const qty = parseCardQuantity(body.qty ?? body.quantity ?? 25);
+    if (qty === null) {
+      return NextResponse.json({ok:false,error:`Enter a whole number from 1 to ${MAX_CARDS_PER_PACK}.`},{status:400});
+    }
 
     const items = uniqCaseSensitive(normalizeItems(body.items))
       .filter(item => !["free",CENTER_LABEL.toLowerCase()].includes(item.toLowerCase()));
