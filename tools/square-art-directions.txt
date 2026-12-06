@@ -1,0 +1,153 @@
+Trellis net|net
+Lollipop|stem|LOW
+Defoliate|scissors|LEAF
+Stretch week|stem|UP
+Dryback|pot|DRY
+Runoff EC|probe|TRAY
+VPD off|thermo|VPD
+Heat stress|thermo|HOT
+Light burn|lamp|BURN
+Foxtails|flower|TAIL
+Amber trichomes|trichome|AMBER
+Cloudy trichomes|trichome|CLOUD
+Clear trichomes|trichome|CLEAR
+Flush debate|jug|?
+Fire genetics|dna|FIRE
+Stunted growth|stem|SHORT
+Cal-Mag|bottle|CAL+
+pH swing|probe|pH ~
+pH up|probe|pH +
+pH down|probe|pH -
+EC up|probe|EC +
+EC down|probe|EC -
+Overwatered|pot|WET
+Underwatered|pot|LOW
+Powdery mildew|leaf|DUST
+Fungus gnats|bug|GNAT
+Bud rot|flower|ROT
+Nute lockout|lock|NUTE
+Photos|sunclock
+Taco leaves|leaf|FOLD
+Leaf claw|leaf|HOOK
+Tip burn|leaf|TIP
+Nitro tox|leaf|N !
+Chlorosis|leaf|PALE
+Sugar curl|leaf|CURL
+Cal Def|leaf|CAL -
+Mag Def|leaf|MAG -
+Iron Def|leaf|FE -
+Potassium Def|leaf|K -
+Phosphorus Def|leaf|P -
+Sulfur Def|leaf|S -
+Zinc Def|leaf|ZN -
+Manganese Def|leaf|MN -
+Boron Def|leaf|B -
+Copper Def|leaf|CU -
+Moly Def|leaf|MO -
+Root rot|roots|ROT
+Slime roots|roots|SLIME
+Brown roots|roots|BROWN
+White roots|roots|WHITE
+Pythium|petri|PYTH
+Algae bloom|tank|ALGAE
+Biofilm|pipe|FILM
+Salt buildup|crystals|SALT
+Light leak|tent|GAP
+Timer fail|clock|FAIL
+Pump fail|pump|FAIL
+Air pump fail|pump|AIR !
+Airstone clog|air|CLOG
+Low oxygen|air|O2 -
+Water temp high|thermo|H2O +
+Water temp low|thermo|H2O -
+Drain clog|pipe|CLOG
+Overflow scare|tank|SPILL
+Res top-off|tank|FILL
+Res change|tank|SWAP
+Soil grow|pot|SOIL
+Aircube|cube|AIR
+Bubble bucket|tank|BUB
+Beneficials|bug|+
+H2O2 debate|bottle|H2O2
+Silica added|bottle|SI +
+PK boost|bottle|PK +
+KoolBloom week|bottle|BLOOM
+Mycorrhizae|roots|MYCO
+Trichoderma|petri|TRI
+Bacillus|petri|BAC
+Compost tea|jug|TEA
+Molasses|jar|THICK
+Yucca|spikes|YUCCA
+Aloe|spikes|ALOE
+Kelp|spikes|KELP
+Neem oil|bottle|NEEM
+Fish hydro|fish
+Humic acid|drop|HUMIC
+Fulvic acid|drop|FULVIC
+Biochar|media|CHAR
+Rock dust|media|DUST
+Castings|worm|CAST
+Worm bin|cube|WORM
+Red wigglers|worm|RED
+Worm tea|jar|WORM
+Living soil|pot|LIVE
+No till|shovel|NO
+Cover crop|stem|COVER
+Top dress|shovel|TOP
+Amendments|media|ADD
+Aeration|media|AIR
+Perlite|media|PEARL
+Pumice|media|PUM
+Rice hulls|media|RICE
+Peat moss|media|PEAT
+Coco coir|cube|COCO
+DWC|tank|DWC
+Reservoir|tank|RES
+Recirc|pipe|LOOP
+Top feed|pipe|FEED
+Drip line|pipe|DRIP
+Air stone|air|STONE
+Air line|pipe|AIR
+Check valve|pipe|VALVE
+Water chiller|cube|COLD
+Water heater|thermo|HEAT
+RO water|drop|RO
+Tap water|tap
+pH meter|probe|pH
+EC meter|probe|EC
+Calibration|probe|CHECK
+IPM spray|spray|IPM
+Spinosad talk|bottle|SPIN
+Sticky traps|trap
+BTI dunks|ring|BTI
+Nematodes|petri|NEMA
+Predator mites|bug|MITE +
+Ladybugs|bug|LADY
+Transition|calendar|FLIP
+Week 3 frost|flower|W3
+Week 6 swell|flower|W6
+Flower fade|flower|FADE
+LST|stem|TIE
+Supercrop|stem|BEND
+SCROG|net|TOP
+Stake support|stem|STAKE
+Bud stack|flower|STACK
+Popcorn buds|flower|POPC
+Larf cleanup|scissors|LARF
+Calyx swell|flower|SWELL
+White pistils|flower|WHITE
+Orange pistils|flower|ORANGE
+Loupe check|loupe
+Scope pics|microscope
+Bananas spotted|banana
+Herm confirmed|flower|CHECK
+Seed found|seed
+Bud wash|tank|WASH
+Dry trim|scissors|DRY
+Wet trim|scissors|WET
+Jar burp|jar|OPEN
+Grove bags|bag|ZIP
+Hay smell|hay
+Terp pop|drop|AROMA
+Odor control|fan|ODOR
+Carbon swap|fan|SWAP

@@ -6,6 +6,7 @@ import Image from "next/image";
 import {useLiveCalls} from "@/lib/useLiveCalls";
 import {cellHighlight,PATTERNS} from "@/lib/liveCalls";
 import { getCompactIcon } from "@/lib/compactIcons";
+import { getSquareArt } from "@/lib/squareArt";
 
 type BingoCard = {
   id: string;
@@ -155,7 +156,7 @@ export default function CardPage({
   const size = card?.grid?.length || 5;
   const center = Math.floor(size / 2);
 
-  const grid = useMemo(() => {
+  const grid = useMemo<string[][]>(() => {
     return card?.grid || Array.from({ length: 5 }, () => Array(5).fill(""));
   }, [card]);
 
@@ -290,7 +291,7 @@ export default function CardPage({
                 const marked=highlight!=="none";
                 const called=highlight==="called";
 
-                const iconSrc = !isCenter ? getCompactIcon(label) : undefined;
+                const iconSrc = getSquareArt(isCenter ? "FREE" : label) ?? (!isCenter ? getCompactIcon(label) : undefined);
 
                 return (
                   <button
@@ -333,8 +334,9 @@ export default function CardPage({
                         aria-hidden="true"
                         style={{
                           position: "relative",
-                          width: "58%",
-                          height: "54%",
+                          width: "67%",
+                          height: "55%",
+                          flexShrink: 0,
                           zIndex: 1,
                           objectFit: "contain",
                           objectPosition: "center",
@@ -363,20 +365,21 @@ export default function CardPage({
                       style={{
                         position: "relative",
                         zIndex: 2,
-                        padding: "4px 6px",
-                        fontSize: "clamp(9px, 2.5vw, 14px)",
+                        padding: "2px 1px",
+                        width: "100%",
+                        fontSize: label.split(" ").some(word=>word.length>=10) ? "clamp(8px, 2.25vw, 13px)" : "clamp(9px, 2.5vw, 14px)",
                         fontWeight: 900,
                         lineHeight: 1.05,
                         textAlign: "center",
                         color: "white",
                         textShadow: "0 2px 10px rgba(0,0,0,0.9)",
                         whiteSpace: "normal",
-                        overflowWrap: "anywhere",
+                        overflowWrap: "break-word",
                       }}
                     >
                       {label}
                       {isCenter ? (
-                        <div style={{ fontSize: 12, marginTop: 6, opacity: 0.95 }}>
+                        <div style={{ fontSize: "clamp(8px, 2vw, 12px)", marginTop: 1, opacity: 0.95 }}>
                           FREE
                         </div>
                       ) : null}
