@@ -154,7 +154,6 @@ export default function CardPage({
   const title = pack?.title || "Harvest Heroes Bingo";
   const sponsorName = pack?.sponsorName || "Joe’s Grows";
   const bannerUrl = pack?.bannerImageUrl || "/banners/current.png";
-  const bgUrl = "/banners/bud-light.png";
 
   const size = card?.grid?.length || 5;
   const center = Math.floor(size / 2);
@@ -188,15 +187,26 @@ export default function CardPage({
     <div
       style={{
         minHeight: "100dvh",
-        backgroundImage: `url(${bgUrl})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundAttachment: "fixed",
+        position: "relative",
+        backgroundColor: "#090c0d",
         padding: 12,
         fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Arial",
       }}
     >
-      <div style={{ maxWidth: 820, margin: "0 auto" }}>
+      <div
+        aria-hidden="true"
+        data-card-background
+        style={{
+          position:"absolute",
+          inset:"104px 0 auto",
+          height:"max(430px, 56.28vw)",
+          backgroundImage:'linear-gradient(180deg, #090c0d 0%, rgba(9,12,13,.52) 16%, rgba(9,12,13,.58) 72%, #090c0d 100%), url("/banners/harvest-heroes-card.jpg")',
+          backgroundSize:"cover",
+          backgroundPosition:"center",
+          pointerEvents:"none",
+        }}
+      />
+      <div style={{ position:"relative", maxWidth: 820, margin: "0 auto" }}>
         <section aria-label="Live calls" style={{marginTop:6,marginBottom:12,borderRadius:12,background:"#14243a",color:"#fff",padding:"10px 12px"}}>
           <div style={{fontSize:13,color:"#d3dce9"}}>
             <span role="status">{live.status==="connected"?"Live calls connected":
@@ -239,7 +249,7 @@ export default function CardPage({
               alt="Weekly banner"
               fill
               sizes="(max-width: 720px) 94vw, 680px"
-              style={{objectFit:"contain"}}
+              style={{objectFit:"contain",filter:bannerUrl==="/banners/current.png"?"brightness(0) invert(1)":undefined}}
             /> : <img
               src={bannerUrl}
               alt="Weekly banner"
@@ -287,10 +297,10 @@ export default function CardPage({
           </button>
         </div>
 
-        {live.retiredIds.includes(cardId) && <p role="status" style={{marginTop:12,fontWeight:700}}>
+        {live.retiredIds.includes(cardId) && <p role="status" style={{marginTop:12,fontWeight:700,color:"#fff",textShadow:"0 2px 6px #000"}}>
           This card already won and is out of the remaining rounds. Any other cards you have are still eligible unless they have also won.
         </p>}
-        {live.endedAt && <p role="status" style={{marginTop:12,fontWeight:700}}>Game ended. This card shows the final calls.</p>}
+        {live.endedAt && <p role="status" style={{marginTop:12,fontWeight:700,color:"#fff",textShadow:"0 2px 6px #000"}}>Game ended. This card shows the final calls.</p>}
         {live.winnerIds.length > 0 && <div role="alert" style={{position:"sticky",top:8,zIndex:10,marginTop:12,padding:14,border:"2px solid #ffcb69",borderRadius:14,background:"#362603",color:"#fff",overflowWrap:"anywhere"}}>
           <strong>{live.winnerIds.length>1 ? (live.winnerIds.includes(cardId) ? "BINGO! Your card tied!" : "BINGO! We have a tie!") : (live.winnerIds.includes(cardId) ? "BINGO! You won!" : "BINGO! We have a winner!")}</strong>
           <div>{live.winnerIds.length === 1 ? "Winning card: " : "Tied winning cards: "}{[...new Set(live.winnerIds.map(id=>live.winnerNames[id] || `Card ${id}`))].join(", ")}</div>
