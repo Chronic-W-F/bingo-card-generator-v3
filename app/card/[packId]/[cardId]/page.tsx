@@ -197,6 +197,30 @@ export default function CardPage({
       }}
     >
       <div style={{ maxWidth: 820, margin: "0 auto" }}>
+        <section aria-label="Live calls" style={{marginTop:6,marginBottom:12,borderRadius:12,background:"#14243a",color:"#fff",padding:"10px 12px"}}>
+          <div style={{fontSize:13,color:"#d3dce9"}}>
+            <span role="status">{live.status==="connected"?"Live calls connected":
+              live.status==="manual"?"Manual card":
+              live.status==="reconnecting"?"Reconnecting to live calls…":"Checking live calls…"}</span>
+            {live.status==="connected" && <span> · {PATTERNS[live.pattern]}</span>}
+          </div>
+          {live.status!=="manual" && <div aria-live="polite" aria-atomic="true" style={{marginTop:5}}>
+            {live.called.length>0 ? <>
+              <div style={{fontSize:13,fontWeight:700}}>{live.endedAt?"Final call":live.status==="reconnecting"?"Last known call":"Current call"} · #{live.called.length}</div>
+              <div style={{fontSize:26,lineHeight:1.18,fontWeight:900,color:"#ffdf90",overflowWrap:"anywhere"}}>{live.called.at(-1)}</div>
+            </> : live.status==="connected" && <div>{live.endedAt?"No calls were made.":"Waiting for the first call."}</div>}
+          </div>}
+          {live.status!=="manual" && live.called.length>1 && <details style={{marginTop:6}}>
+            <summary style={{cursor:"pointer",fontWeight:750,padding:"8px 0"}}>Previous calls ({live.called.length-1})</summary>
+            <ol reversed start={live.called.length-1} style={{maxHeight:"min(34vh, 16rem)",overflowY:"auto",margin:"0 0 4px",paddingLeft:30,overflowWrap:"anywhere"}}>
+              {live.called.slice(0,-1).reverse().map((word,index)=><li key={word} value={live.called.length-1-index} style={{padding:"3px 0"}}>{word}</li>)}
+            </ol>
+          </details>}
+          <div style={{fontSize:13,marginTop:4}}>{live.status==="manual"?
+            "Tap squares to mark your card. This game was made before live calls.":
+            "Gold squares are live calls. You can still tap squares to mark them yourself."}</div>
+        </section>
+
         {/* Banner */}
         <div style={{ display: "flex", justifyContent: "center", marginTop: 6 }}>
           <div
@@ -244,15 +268,6 @@ export default function CardPage({
             </div>
           </div>
 
-          <section aria-label="Live calls" style={{marginTop:12,borderRadius:12,background:"#14243a",color:"#fff",padding:"10px 12px"}}>
-            <strong role="status">{live.status==="connected"?"Live calls connected":
-              live.status==="manual"?"Manual card":"Checking live calls…"}</strong>
-            {live.status==="reconnecting" && <p>Reconnecting. Your last highlights stay on the card.</p>}
-            {live.status==="connected" && <div><strong>Winning pattern: {PATTERNS[live.pattern]}</strong><br/>{live.called.length?`Latest call: ${live.called.at(-1)} · ${live.called.length} called`:"Waiting for the first call."}</div>}
-            <div style={{fontSize:13,marginTop:4}}>{live.status==="manual"?
-              "Tap squares to mark your card. This game was made before live calls.":
-              "Gold squares are live calls. You can still tap squares to mark them yourself."}</div>
-          </section>
           <button
             onClick={() => setConfirmClearOpen(true)}
             style={{
